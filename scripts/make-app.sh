@@ -56,6 +56,9 @@ if [ "${1:-}" = "--install" ]; then
   mkdir -p "$HOME/Applications"
   rm -rf "$HOME/Applications/$NAME.app"
   cp -R "$APP" "$HOME/Applications/$NAME.app"
+  # Une seule copie visible (Launchpad, Spotlight) : on retire celle de build/.
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" >/dev/null 2>&1 || true
+  rm -rf "$APP"
   echo "Installé : $HOME/Applications/$NAME.app"
 else
   echo "Construit : $APP"
