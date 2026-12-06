@@ -416,3 +416,14 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(p.presets?.highlight == 3)
     #expect(op.sent == [.presetPreview(3)])
 }
+
+@Test func cropComboWhileHoldingTheCropPanel() {
+    let (e, o) = lightroom()
+    e.keyDown(.transition, at: 0)
+    e.keyDown(.cam1, at: 0.1)
+    e.keyUp(.cam1, at: 0.2)
+    e.keyUp(.transition, at: 0.3)
+    #expect(o.shortcuts == ["⌘["])
+    #expect(e.comboHints(forGroup: "Recadrage").map(\.key) == ["CAM 1", "CAM 2", "CAM 3", "CAM 4", "CAM 5", "CAM 6"])
+    #expect(e.config.macros["crop-swap"]?.last == "key:X")
+}

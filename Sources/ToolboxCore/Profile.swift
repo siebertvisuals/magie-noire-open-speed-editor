@@ -151,7 +151,12 @@ private func b(_ press: String? = nil, double: String? = nil, long: String? = ni
 public extension Config {
     static let lightroomBundleID = "com.adobe.LightroomClassicCC7"
 
-    static let defaults = Config(profiles: [
+    static let defaults = Config(macros: [
+        // L'outil Recadrage doit être actif pour que ces touches aient leur sens de recadrage.
+        "crop-swap": ["lr:tool crop", "wait:80", "key:X"],
+        "crop-lock": ["lr:tool crop", "wait:80", "key:A"],
+        "crop-grid": ["lr:tool crop", "wait:80", "key:O"],
+    ], profiles: [
         Profile(
             name: "Lightroom Classic",
             apps: [lightroomBundleID],
@@ -208,6 +213,12 @@ public extension Config {
                 Combo(held: "SYNC BIN", key: "CAM 4", action: ActionSpec("lr:label blue")!),
                 Combo(held: "SYNC BIN", key: "CAM 5", action: ActionSpec("lr:label purple")!),
                 Combo(held: "SYNC BIN", key: "CAM 6", action: ActionSpec("lr:label none")!),
+                Combo(held: "TRANS", key: "CAM 1", action: ActionSpec("key:⌘[ | Pivoter à gauche")!),
+                Combo(held: "TRANS", key: "CAM 2", action: ActionSpec("key:⌘] | Pivoter à droite")!),
+                Combo(held: "TRANS", key: "CAM 3", action: ActionSpec("macro:crop-swap | Inverser le ratio")!),
+                Combo(held: "TRANS", key: "CAM 4", action: ActionSpec("macro:crop-lock | Verrouiller le ratio")!),
+                Combo(held: "TRANS", key: "CAM 5", action: ActionSpec("macro:crop-grid | Grille de recadrage")!),
+                Combo(held: "TRANS", key: "CAM 6", action: ActionSpec("key:⌥⌘R | Réinitialiser le recadrage")!),
             ],
             menus: [
                 "lightroom": [

@@ -16,6 +16,7 @@ final class HoverMap {
 struct PanelView: View {
     let c: ToolboxController
     let hover: HoverMap
+    var hints: (String) -> [(key: String, label: String)] = { _ in [] }
 
     private let green = Color(red: 0.19, green: 0.82, blue: 0.35)
     private let orange = Color(red: 1.0, green: 0.62, blue: 0.04)
@@ -37,6 +38,7 @@ struct PanelView: View {
                 groupStrip
                 hero
                 others
+                hintChips
                 footer
             }
         }
@@ -120,6 +122,27 @@ struct PanelView: View {
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(lit ? Color.white.opacity(0.09) : Color.clear))
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("panel")) }) { hover.rows[i] = $0 }
+            }
+        }
+    }
+
+    /// Raccourcis disponibles en tenant la touche du panneau (pivoter, ratio…).
+    @ViewBuilder private var hintChips: some View {
+        let h = hints(c.groups[c.shownGroupIndex].label)
+        if !h.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("EN TENANT LA TOUCHE DU PANNEAU").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(0.8).foregroundStyle(muted)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], alignment: .leading, spacing: 4) {
+                    ForEach(Array(h.enumerated()), id: \.offset) { _, item in
+                        HStack(spacing: 6) {
+                            Text(item.key).font(.system(size: 9, design: .monospaced)).opacity(0.65)
+                            Text(item.label).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.8)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.07)))
+                    }
+                }
             }
         }
     }

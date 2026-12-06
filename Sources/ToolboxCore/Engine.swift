@@ -488,6 +488,12 @@ public final class Engine {
         return at
     }
 
+    /// Combinaisons accessibles en tenant la touche qui ouvre ce panneau : (touche, libellé).
+    public func comboHints(forGroup label: String) -> [(key: String, label: String)] {
+        guard let opener = Key.allCases.first(where: { profile.binding($0)?.press?.action == .group(label) }) else { return [] }
+        return profile.combos.filter { $0.held == opener.label }.map { ($0.key, $0.action.label) }
+    }
+
     // MARK: Carte des touches
 
     /// Libellés d'une touche dans le profil actif : appui, puis double / long / combinaisons.

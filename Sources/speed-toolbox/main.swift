@@ -53,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         .appendingPathComponent("Library/Application Support/SpeedToolbox/config.json")
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        panel = OverlayPanel(PanelView(c: engine.panel, hover: hoverMap))
+        panel = OverlayPanel(PanelView(c: engine.panel, hover: hoverMap, hints: { [unowned self] in self.engine.comboHints(forGroup: $0) }))
         menuPanel = OverlayPanel(QuickMenuView(engine: engine))
         keyMapPanel = OverlayPanel(KeyMapView(engine: engine))
         presetPanel = OverlayPanel(PresetBrowserView(engine: engine, hover: presetHover))
