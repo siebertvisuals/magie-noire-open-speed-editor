@@ -29,6 +29,8 @@ public final class ToolboxController {
     public private(set) var tool = "none"
     public private(set) var ranges: [String: ClosedRange<Double>] = [:]
     /// Appelé quand l'outil de développement change (« loupe », « crop », « masking »…).
+    /// Appelé quand le module Lightroom change.
+    @ObservationIgnored public var onModuleChange: (String) -> Void = { _ in }
     @ObservationIgnored public var onToolChange: (String) -> Void = { _ in }
     /// Valeur du curseur actif avant le premier cran de cette session de réglage.
     public private(set) var origin: Double?
@@ -237,6 +239,7 @@ public final class ToolboxController {
             module = m
             pendingSteps = 0
             if inDevelop { requestValues(of: shownGroupIndex) }
+            onModuleChange(m)
         case .pong, .error, .unknown, .presets, .curve:
             break
         }

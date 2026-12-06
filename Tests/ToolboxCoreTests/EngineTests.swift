@@ -551,3 +551,64 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(PluginMessage(line: "range local_Contrast -100 100") == .range("local_Contrast", -100, 100))
     #expect(PluginMessage(line: "tool masking") == .tool("masking"))
 }
+
+// MARK: Dispositions et couches par module
+
+@Test func sortAndEditLayersFollowTheLightroomModule() throws {
+    let c = Config.defaults.applying(.sortAndEdit)
+    #expect(c.problems().isEmpty)
+    #expect(c.profiles.map(\.name).contains("Global"))
+    let e = Engine(config: c)
+    let o = Out()
+    e.send = { o.sent.append($0) }
+    e.postShortcut = { o.shortcuts.append($0.display) }
+    e.toast = { o.toasts.append($0) }
+    e.panel.connectionChanged(true)
+    e.frontAppChanged(Config.lightroomBundleID)
+
+    e.panel.receive(.module("library"))
+    #expect(e.profile.name == "Tri et retouche · Bibliothèque")
+    #expect(e.wheelRole == .navigate)
+    tap(e, .markIn, at: 0)
+    e.tick(at: 0.6)                             // IN a un double appui : on attend le délai
+    #expect(o.sent.last == .action("rating 1"))
+    tap(e, .slipSource, at: 1)
+    #expect(o.sent.last == .action("label red"))
+    tap(e, .closeUp, at: 2)
+    #expect(o.shortcuts.last == "E")
+
+    e.panel.receive(.module("develop"))
+    #expect(e.profile.name == "Tri et retouche · Développement")
+    #expect(e.wheelRole == .adjust)
+    o.sent.removeAll()
+    tap(e, .markIn, at: 3)
+    #expect(o.shortcuts.last == "⌘Z")          // la même touche, une autre fonction
+    e.keyDown(.cam4, at: 4)                     // CAM 4 = panneau Étalonnage
+    #expect(e.panel.isChoosing)
+    e.keyUp(.cam4, at: 4.5)
+
+    // Hors des modules prévus, on garde une disposition de Lightroom.
+    e.panel.receive(.module("map"))
+    #expect(e.profile.apps.contains(Config.lightroomBundleID))
+}
+
+@Test func layoutRoundTripAndClassicRestore() throws {
+    var c = Config.defaults.applying(.sortAndEdit)
+    let back = try JSONDecoder().decode(Config.self, from: JSONEncoder().encode(c))
+    #expect(back.profiles.first?.modules == ["library"])
+    c = c.applying(.classic)
+    #expect(c.profiles.filter { $0.apps.contains(Config.lightroomBundleID) }.map(\.name) == ["Lightroom Classic"])
+    #expect(c.profiles.last?.name == "Global")
+    // Une ancienne configuration (sans « modules ») se lit toujours.
+    let old = #"{"name":"X","apps":[],"panel":false,"wheel":"scroll","keys":{},"combos":[],"menus":{}}"#
+    #expect(try JSONDecoder().decode(Profile.self, from: Data(old.utf8)).modules.isEmpty)
+}
+
+@Test func everyLayoutBindingIsReadable() {
+    for layout in LightroomLayout.allCases {
+        for p in layout.profiles {
+            let names = Set(Key.allCases.map(\.label))
+            #expect(p.keys.keys.allSatisfy(names.contains))
+        }
+    }
+}

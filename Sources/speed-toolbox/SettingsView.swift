@@ -169,6 +169,14 @@ struct SettingsView: View {
                         model.edit { $0.profiles[profileIndex].apps = v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
                     }))
             }
+            HStack {
+                Text("Modules Lightroom (library, develop… ; vide = tous)").font(.caption).foregroundStyle(.secondary)
+                TextField("develop", text: Binding(
+                    get: { model.config.profiles[profileIndex].modules.joined(separator: ", ") },
+                    set: { v in
+                        model.edit { $0.profiles[profileIndex].modules = v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty } }
+                    }))
+            }
             Text("Cliquez une touche, ou appuyez dessus sur le Speed Editor (il ne déclenche rien tant que cette fenêtre est ouverte).")
                 .font(.caption).foregroundStyle(.secondary)
             ScrollView {
@@ -581,12 +589,46 @@ struct SettingsView: View {
                    isOn: Binding(get: { model.config.autoToolPanels }, set: { v in model.edit { $0.autoToolPanels = v } }))
             Toggle("Laisser le Speed Editor à DaVinci Resolve quand il est ouvert",
                    isOn: Binding(get: { model.config.pauseWhenResolveRuns }, set: { v in model.edit { $0.pauseWhenResolveRuns = v } }))
+            Section("Disposition Lightroom") {
+                ForEach(LightroomLayout.allCases, id: \.rawValue) { layout in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(layout.title).font(.system(size: 13, weight: .semibold))
+                            Spacer()
+                            Button("Appliquer…") { applyLayout(layout) }
+                        }
+                        Text(layout.detail).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 3)
+                }
+                Text("Remplace les profils Lightroom ; une copie de ta configuration est gardée à côté du fichier.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if !model.problems.isEmpty {
                 Section("Problèmes") { ForEach(model.problems, id: \.self) { Text($0).foregroundStyle(.orange) } }
             }
         }
         .padding(20)
         .frame(maxWidth: 560)
+    }
+
+    // MARK: Dispositions
+
+    private func applyLayout(_ layout: LightroomLayout) {
+        let alert = NSAlert()
+        alert.messageText = "Appliquer « \(layout.title) » ?"
+        alert.informativeText = "Les profils Lightroom actuels sont remplacés (une copie de la configuration est gardée). Pense à Enregistrer ensuite."
+        alert.addButton(withTitle: "Appliquer")
+        alert.addButton(withTitle: "Annuler")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let url = AppDelegate.configURL
+        if FileManager.default.fileExists(atPath: url.path) {
+            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+            let backup = url.deletingLastPathComponent().appendingPathComponent("config.backup-\(stamp).json")
+            try? FileManager.default.copyItem(at: url, to: backup)
+        }
+        model.edit { $0 = $0.applying(layout) }
+        model.profile = 0
     }
 
     // MARK: Profils

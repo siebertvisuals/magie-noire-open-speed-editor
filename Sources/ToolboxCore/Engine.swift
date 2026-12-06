@@ -143,6 +143,10 @@ public final class Engine {
         self.profileIndex = first
         self.baseWheel = config.profiles.indices.contains(first) ? config.profiles[first].wheel : .scroll
         panel.onToolChange = { [weak self] t in self?.toolChanged(t) }
+        panel.onModuleChange = { [weak self] _ in
+            guard let self else { return }
+            self.selectProfile(for: self.frontApp, announce: false, force: false)
+        }
         panel.onActivity = { [weak self] in
             guard let self, self.profile.panel else { return }
             self.onPanelActivity()
@@ -170,7 +174,12 @@ public final class Engine {
     /// Profils candidats pour une app : les siens, sinon les globaux.
     public func candidates(for app: String?) -> [Int] {
         let own = config.profiles.indices.filter { i in app.map { config.profiles[i].apps.contains($0) } ?? false }
-        return own.isEmpty ? config.profiles.indices.filter { config.profiles[$0].apps.isEmpty } : own
+        guard !own.isEmpty else { return config.profiles.indices.filter { config.profiles[$0].apps.isEmpty } }
+        // Couches automatiques : les profils du module actuel, sinon ceux qui valent pour tous.
+        let forModule = own.filter { config.profiles[$0].modules.contains(panel.module) }
+        if !forModule.isEmpty { return forModule }
+        let anyModule = own.filter { config.profiles[$0].modules.isEmpty }
+        return anyModule.isEmpty ? own : anyModule
     }
 
     public func frontAppChanged(_ bundleID: String?) {

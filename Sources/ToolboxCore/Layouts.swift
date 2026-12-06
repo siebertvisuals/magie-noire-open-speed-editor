@@ -1,0 +1,174 @@
+import Foundation
+
+/// Dispositions toutes faites pour Lightroom Classic, applicables depuis les Réglages.
+public enum LightroomLayout: String, CaseIterable, Sendable {
+    /// Une seule disposition, la même dans tous les modules.
+    case classic
+    /// Deux couches qui changent toutes seules avec le module : tri en Bibliothèque, retouche en Développement.
+    case sortAndEdit
+
+    public var title: String {
+        switch self {
+        case .classic: "Classique : une seule disposition"
+        case .sortAndEdit: "Tri et retouche : couches automatiques selon le module"
+        }
+    }
+
+    public var detail: String {
+        switch self {
+        case .classic:
+            "Les mêmes touches partout : étoiles sur CAM 1 à 5, groupes de curseurs sur TRIM IN/OUT, SLIP SRC/DEST."
+        case .sortAndEdit:
+            "Bibliothèque : étoiles sur IN à ROLL, couleurs sur SLIP SRC à SMTH CUT, pick/reject, vues. Développement : CAM 1 à 9 ouvrent les panneaux dans l'ordre de Lightroom, plus courbe, roues, masques et recadrage."
+        }
+    }
+
+    public var profiles: [Profile] {
+        switch self {
+        case .classic: Config.defaults.profiles.filter { $0.apps.contains(Config.lightroomBundleID) }
+        case .sortAndEdit: [Self.library, Self.develop]
+        }
+    }
+
+    // MARK: Couche Bibliothèque
+
+    private static func b(_ press: String? = nil, double: String? = nil, long: String? = nil) -> KeyBinding {
+        KeyBinding(press: press.map { ActionSpec($0)! }, double: double.map { ActionSpec($0)! }, long: long.map { ActionSpec($0)! })
+    }
+
+    static let library = Profile(
+        name: "Tri et retouche · Bibliothèque",
+        apps: [Config.lightroomBundleID],
+        modules: ["library"],
+        panel: true,
+        wheel: .navigate,
+        keys: [
+            "ESC": b("escape"),
+            "FULL VIEW": b("keymap"),
+            // Rangée du haut : drapeaux.
+            "SMART INSRT": b("lr:pick | Retenir"),
+            "APPND": b("lr:reject | Rejeter"),
+            "RIPL O/WR": b("lr:unflag | Sans drapeau"),
+            // Vues.
+            "CLOSE UP": b("key:E | Loupe"),
+            "PLACE ON TOP": b("key:G | Grille"),
+            "SRC O/WR": b("key:C | Comparer"),
+            "RIPL DEL": b("key:N | Sélection"),
+            // Copier / coller les réglages.
+            "SYNC BIN": b("key:⇧⌘C | Copier les réglages"),
+            "AUDIO LEVEL": b("key:⇧⌘V | Coller les réglages"),
+            // Étoiles : cinq touches voisines.
+            "IN": b("lr:rating 1", double: "lr:rating 0"),
+            "OUT": b("lr:rating 2"),
+            "TRIM IN": b("lr:rating 3"),
+            "TRIM OUT": b("lr:rating 4"),
+            "ROLL": b("lr:rating 5"),
+            // Couleurs.
+            "SLIP SRC": b("lr:label red"),
+            "SLIP DEST": b("lr:label yellow"),
+            "TRANS DUR": b("lr:label green"),
+            "CUT": b("lr:label blue"),
+            "DIS": b("lr:label purple"),
+            "SMTH CUT": b("lr:label none | Sans étiquette"),
+            // Les mêmes notes au pavé central, pour garder les habitudes.
+            "CAM 1": b("lr:rating 1"), "CAM 2": b("lr:rating 2"), "CAM 3": b("lr:rating 3"),
+            "CAM 4": b("lr:rating 4"), "CAM 5": b("lr:rating 5"),
+            "CAM 6": b("lr:pick", double: "lr:unflag"), "CAM 7": b("lr:reject"),
+            "CAM 8": b("key:⌥⇧⌘E | Exporter (réglages précédents)"), "CAM 9": b("menu:lightroom"),
+            "LIVE O/WR": b("wheelhold:scroll"),
+            "VIDEO ONLY": b("lr:rotate left | Pivoter à gauche"),
+            "AUDIO ONLY": b("lr:rotate right | Pivoter à droite"),
+            "STOP/PLAY": b("panel"),
+            // Modules.
+            "SOURCE": b("lr:module library | Bibliothèque"),
+            "TIMELINE": b("lr:module develop | Développement"),
+            // Molette : défilement rapide, photo par photo, réglage.
+            "SHTL": b("wheel:adjust"), "JOG": b("wheel:navigate"), "SCRL": b("wheel:scroll"),
+        ],
+        combos: [],
+        menus: ["lightroom": Config.defaults.profiles[0].menus["lightroom"] ?? []]
+    )
+
+    // MARK: Couche Développement
+
+    static let develop = Profile(
+        name: "Tri et retouche · Développement",
+        apps: [Config.lightroomBundleID],
+        modules: ["develop"],
+        panel: true,
+        wheel: .adjust,
+        keys: [
+            "ESC": b("escape"),
+            "FULL VIEW": b("keymap"),
+            // Outils et affichage.
+            "SMART INSRT": b("key:F | Plein écran"),
+            "APPND": b("lr:tool crop"),
+            "RIPL O/WR": b("lr:tool masking"),
+            "CLOSE UP": b("lr:autotone", long: "lr:reset-all"),
+            "PLACE ON TOP": b("lr:toggle-module"),
+            "SRC O/WR": b("key:Y | Avant / après"),
+            // Copier / coller les réglages.
+            "LIVE O/WR": b("key:⇧⌘C | Copier les réglages"),
+            "SYNC BIN": b("key:⇧⌘V | Coller les réglages"),
+            // Bloc du bas à gauche : historique, éditeurs spéciaux, précision.
+            "IN": b("key:⌘Z | Annuler"),
+            "OUT": b("key:⇧⌘Z | Rétablir"),
+            "TRIM IN": b("curve"),
+            "TRIM OUT": b("grade"),
+            "ROLL": b("fine"),
+            "SLIP SRC": b("key:J | Écrêtage"),
+            "SLIP DEST": b("menu:crop | Formats de recadrage"),
+            "TRANS DUR": b("lr:rotate right | Pivoter à droite"),
+            "CUT": b("reset"),
+            "DIS": b("presets"),
+            "SMTH CUT": b("preset:apply"),
+            // Rangée des groupes : recadrage, courbe, étalonnage, mixage.
+            "TRANS": b("group:Recadrage"),
+            "SPLIT": b("group:Courbe | Courbe (curseurs)"),
+            "SNAP": b("group:Étalonnage"),
+            "RIPL DEL": b("group:Teinte"),
+            "AUDIO LEVEL": b("group:Saturation"),
+            "AUDIO ONLY": b("group:Luminance"),
+            "VIDEO ONLY": b("key:O | Superposition"),
+            // Pavé central : panneaux dans l'ordre de Lightroom (tenir + molette).
+            "CAM 1": b("group:Lumière | Base"),
+            "CAM 2": b("curve | Courbe des tonalités"),
+            "CAM 3": b("group:Teinte | Mixage couleur"),
+            "CAM 4": b("group:Étalonnage"),
+            "CAM 5": b("group:Détail"),
+            "CAM 6": b("group:Présence"),
+            "CAM 7": b("group:Recadrage | Transformation"),
+            "CAM 8": b("group:Couleur"),
+            "CAM 9": b("menu:lightroom"),
+            "STOP/PLAY": b("panel"),
+            // Modules.
+            "SOURCE": b("lr:module library | Bibliothèque"),
+            "TIMELINE": b("lr:module develop | Développement"),
+            "SHTL": b("wheel:adjust"), "JOG": b("wheel:navigate"), "SCRL": b("wheel:scroll"),
+        ],
+        combos: [
+            Combo(held: "TRANS", key: "CAM 1", action: ActionSpec("lr:rotate left | Pivoter à gauche")!),
+            Combo(held: "TRANS", key: "CAM 2", action: ActionSpec("lr:rotate right | Pivoter à droite")!),
+            Combo(held: "TRANS", key: "CAM 3", action: ActionSpec("macro:crop-swap | Inverser le ratio")!),
+            Combo(held: "TRANS", key: "CAM 4", action: ActionSpec("macro:crop-lock | Verrouiller le ratio")!),
+            Combo(held: "TRANS", key: "CAM 5", action: ActionSpec("macro:crop-grid | Grille de recadrage")!),
+            Combo(held: "TRANS", key: "CAM 6", action: ActionSpec("key:⌥⌘R | Réinitialiser le recadrage")!),
+            Combo(held: "TRANS", key: "CAM 7", action: ActionSpec("menu:crop | Formats")!),
+            Combo(held: "SNAP", key: "CAM 1", action: ActionSpec("grade | Roues d'étalonnage")!),
+        ],
+        menus: Config.defaults.profiles[0].menus
+    )
+}
+
+public extension Config {
+    /// Remplace les profils Lightroom par une disposition toute faite ; les autres profils restent.
+    func applying(_ layout: LightroomLayout) -> Config {
+        var out = self
+        let isLightroom: (Profile) -> Bool = { $0.apps.contains(Config.lightroomBundleID) }
+        let at = out.profiles.firstIndex(where: isLightroom) ?? 0
+        out.profiles.removeAll(where: isLightroom)
+        out.profiles.insert(contentsOf: layout.profiles, at: min(at, out.profiles.count))
+        for (k, m) in Config.defaults.macros where out.macros[k] == nil { out.macros[k] = m }
+        return out
+    }
+}

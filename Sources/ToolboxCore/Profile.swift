@@ -37,11 +37,29 @@ public struct Profile: Codable, Equatable, Sendable {
     public var combos: [Combo]
     /// Menus rapides : entrées « action | libellé », « - » pour un séparateur.
     public var menus: [String: [String]]
+    /// Modules Lightroom où ce profil s'applique (« library », « develop »…). Vide = tous :
+    /// c'est ce qui permet des « couches » automatiques selon le module.
+    public var modules: [String]
 
-    public init(name: String, apps: [String] = [], panel: Bool = false, wheel: WheelRole = .scroll,
+    public init(name: String, apps: [String] = [], modules: [String] = [], panel: Bool = false, wheel: WheelRole = .scroll,
                 keys: [String: KeyBinding] = [:], combos: [Combo] = [], menus: [String: [String]] = [:]) {
-        self.name = name; self.apps = apps; self.panel = panel; self.wheel = wheel
+        self.name = name; self.apps = apps; self.modules = modules; self.panel = panel; self.wheel = wheel
         self.keys = keys; self.combos = combos; self.menus = menus
+    }
+
+    enum CodingKeys: String, CodingKey { case name, apps, panel, wheel, keys, combos, menus, modules }
+
+    /// Les anciennes configurations n'ont pas de « modules » : on tolère.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        apps = try c.decode([String].self, forKey: .apps)
+        panel = try c.decode(Bool.self, forKey: .panel)
+        wheel = try c.decode(WheelRole.self, forKey: .wheel)
+        keys = try c.decode([String: KeyBinding].self, forKey: .keys)
+        combos = try c.decode([Combo].self, forKey: .combos)
+        menus = try c.decode([String: [String]].self, forKey: .menus)
+        modules = try c.decodeIfPresent([String].self, forKey: .modules) ?? []
     }
 
     public func binding(_ key: Key) -> KeyBinding? { keys[key.label] }
