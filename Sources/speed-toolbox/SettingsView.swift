@@ -56,7 +56,7 @@ private let suggestions: [(String, [(String, String)])] = [
         ("Précis (tenir)", "fine"), ("Groupe Lumière (tenir)", "group:Lumière"), ("Groupe Couleur (tenir)", "group:Couleur"),
         ("Groupe Présence (tenir)", "group:Présence"), ("Groupe Détail (tenir)", "group:Détail"),
         ("Groupe Étalonnage (tenir)", "group:Étalonnage"), ("Groupe Courbe (tenir)", "group:Courbe"),
-        ("Groupe Recadrage (tenir)", "group:Recadrage"), ("Préréglages", "presets"), ("Appliquer le préréglage", "preset:apply"), ("Courbe des tonalités", "curve"),
+        ("Groupe Recadrage (tenir)", "group:Recadrage"), ("Préréglages", "presets"), ("Appliquer le préréglage", "preset:apply"), ("Courbe des tonalités", "curve"), ("Roues d'étalonnage", "grade"),
         ("Molette : réglage", "wheel:adjust"), ("Molette : navigation", "wheel:navigate"), ("Molette : défilement", "wheel:scroll"),
         ("Navigation (tenir)", "wheelhold:navigate"), ("Panneau épinglé", "panel"),
     ]),

@@ -215,6 +215,7 @@ public extension Config {
                 Combo(held: "SYNC BIN", key: "CAM 4", action: ActionSpec("lr:label blue")!),
                 Combo(held: "SYNC BIN", key: "CAM 5", action: ActionSpec("lr:label purple")!),
                 Combo(held: "SYNC BIN", key: "CAM 6", action: ActionSpec("lr:label none")!),
+                Combo(held: "SNAP", key: "CAM 1", action: ActionSpec("grade | Roues d'étalonnage")!),
                 Combo(held: "TRANS", key: "CAM 1", action: ActionSpec("lr:rotate left | Pivoter à gauche")!),
                 Combo(held: "TRANS", key: "CAM 2", action: ActionSpec("lr:rotate right | Pivoter à droite")!),
                 Combo(held: "TRANS", key: "CAM 3", action: ActionSpec("macro:crop-swap | Inverser le ratio")!),

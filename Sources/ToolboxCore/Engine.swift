@@ -50,6 +50,26 @@ public final class Engine {
         }
     }
 
+    /// Roues d'étalonnage : une roue choisie, la molette règle sa teinte, sa saturation ou sa luminance.
+    public struct GradeEditor: Equatable, Sendable {
+        public struct Wheel: Equatable, Sendable {
+            public let name: String
+            public let hue: String
+            public let sat: String
+            public let lum: String
+        }
+        public static let wheels = [
+            Wheel(name: "Ombres", hue: "SplitToningShadowHue", sat: "SplitToningShadowSaturation", lum: "ColorGradeShadowLum"),
+            Wheel(name: "Tons moyens", hue: "ColorGradeMidtoneHue", sat: "ColorGradeMidtoneSat", lum: "ColorGradeMidtoneLum"),
+            Wheel(name: "Hautes lumières", hue: "SplitToningHighlightHue", sat: "SplitToningHighlightSaturation", lum: "ColorGradeHighlightLum"),
+            Wheel(name: "Global", hue: "ColorGradeGlobalHue", sat: "ColorGradeGlobalSat", lum: "ColorGradeGlobalLum"),
+        ]
+        public var selected = 1
+        public let opener: Key?
+        /// Valeurs à l'ouverture, pour annuler (ESC).
+        public var originals: [String: Double] = [:]
+    }
+
     public struct QuickMenu: Equatable, Sendable {
         public let id: String
         public let opener: Key
@@ -65,6 +85,8 @@ public final class Engine {
     public private(set) var menu: QuickMenu?
     public private(set) var presets: PresetBrowser?
     public private(set) var curve: CurveEditor?
+    public private(set) var grade: GradeEditor?
+    @ObservationIgnored private var gradePending: [String: Double] = [:]
     @ObservationIgnored private var curveDirty = false
     @ObservationIgnored private var curveLastSend: TimeInterval = 0
     @ObservationIgnored private var curveAccumulator = 0
@@ -180,6 +202,7 @@ public final class Engine {
         menu = nil
         if presets != nil { closePresets(keep: false) }
         if curve != nil { closeCurve(keep: true) }
+        if grade != nil { closeGrade(keep: true) }
         keyMapVisible = false
     }
 
@@ -190,6 +213,7 @@ public final class Engine {
         defer { if !down.contains(key) { down.append(key) } }
 
         if curve != nil, curveKey(key) { consumed.insert(key); return }
+        if grade != nil, gradeKey(key) { consumed.insert(key); return }
 
         if let p = presets {
             if profile.binding(key)?.press?.action == .presetApply {
@@ -254,6 +278,7 @@ public final class Engine {
     public func tick(at t: TimeInterval) {
         if suspended { return }
         if curveDirty, t - curveLastSend >= curveSendInterval { flushCurve(at: t) }
+        flushGrade()
         handle(detector.tick(at: t))
     }
 
@@ -270,6 +295,7 @@ public final class Engine {
     public func wheel(_ steps: Int) {
         guard steps != 0, !suspended else { return }
         if curve != nil { curveWheel(steps); return }
+        if grade != nil { gradeWheel(steps); return }
         if var p = presets {
             guard !p.loading else { return }
             presetAccumulator += steps
@@ -400,6 +426,8 @@ public final class Engine {
             openPresets(opener: key)
         case .curve:
             openCurve(opener: key)
+        case .grade:
+            openGrade(opener: key)
         case .macro(let name):
             runMacro(name)
         case .text(let t):
@@ -567,6 +595,86 @@ public final class Engine {
                 onOverlayChange()
             }
         }
+    }
+
+    // MARK: Roues d'étalonnage
+
+    public func openGrade(opener: Key?) {
+        guard profile.panel, panel.inDevelop, panel.connected else { toast("Étalonnage : passez en Développement"); return }
+        if grade != nil { closeGrade(keep: true); return }
+        gradePending = [:]
+        var g = GradeEditor(opener: opener)
+        for w in GradeEditor.wheels {
+            for id in [w.hue, w.sat, w.lum] {
+                if let v = panel.values[id] { g.originals[id] = v }
+                send(.get(id))
+            }
+        }
+        grade = g
+        onOverlayChange()
+    }
+
+    public func closeGrade(keep: Bool) {
+        guard let g = grade else { return }
+        flushGrade()
+        if !keep { for (id, v) in g.originals { send(.set(id, v)) } }
+        grade = nil
+        onOverlayChange()
+    }
+
+    /// Choisit une roue (survol à la souris ou touches CAM 1 à 4).
+    public func selectWheel(_ i: Int) {
+        guard var g = grade, GradeEditor.wheels.indices.contains(i), g.selected != i else { return }
+        flushGrade()
+        g.selected = i
+        grade = g
+        onOverlayChange()
+    }
+
+    private func flushGrade() {
+        guard !gradePending.isEmpty else { return }
+        let p = gradePending
+        gradePending = [:]
+        for (id, d) in p { send(.add(id, d)) }
+    }
+
+    private func gradeKey(_ key: Key) -> Bool {
+        guard var g = grade else { return false }
+        if profile.binding(key)?.press?.action == .grade || profile.binding(key)?.press?.action == .panel {
+            closeGrade(keep: true); toast("Étalonnage appliqué"); return true
+        }
+        if profile.binding(key)?.press?.action == .escape {
+            closeGrade(keep: false); toast("Étalonnage annulé"); return true
+        }
+        switch key {
+        case .cam1, .cam2, .cam3, .cam4:
+            selectWheel([Key.cam1, .cam2, .cam3, .cam4].firstIndex(of: key)!)
+        case .cam5, .cam6, .cam7, .cam8, .cam9:
+            break   // pas de note par erreur
+        default:
+            if profile.binding(key)?.press?.action == .reset {
+                flushGrade()
+                let w = GradeEditor.wheels[g.selected]
+                for id in [w.hue, w.sat, w.lum] { send(.reset(id)) }
+                g = grade ?? g
+            } else {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// SHTL : teinte, SCRL : saturation, JOG : luminance. ROLL tenu = précis.
+    private func gradeWheel(_ steps: Int) {
+        guard let g = grade else { return }
+        let w = GradeEditor.wheels[g.selected]
+        let fine = panel.fine ? 0.25 : 1.0
+        let (id, step): (String, Double) = switch wheelRole {
+        case .adjust: (w.hue, 2)
+        case .scroll: (w.sat, 1)
+        case .navigate: (w.lum, 1)
+        }
+        gradePending[id, default: 0] += Double(steps) * step * fine
     }
 
     // MARK: Macros

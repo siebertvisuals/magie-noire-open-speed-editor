@@ -490,3 +490,31 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     let mid = CurveMath.value([CurvePoint(0, 0), CurvePoint(255, 255)], at: 128)
     #expect(abs(mid - 128) < 0.5)
 }
+
+// MARK: Roues d'étalonnage
+
+@Test func gradeWheelsRouteTheWheelToHueSaturationAndLuminance() {
+    let (e, o) = lightroom()
+    e.keyDown(.snap, at: 0)
+    e.keyDown(.cam1, at: 0.1)
+    e.keyUp(.cam1, at: 0.2)
+    e.keyUp(.snap, at: 0.3)
+    #expect(e.grade != nil)
+    #expect(o.sent.contains(.get("ColorGradeGlobalLum")) && o.sent.contains(.get("ColorGradeShadowLum")))
+
+    tap(e, .cam3, at: 1)                         // roue des hautes lumières
+    #expect(e.grade?.selected == 2)
+    o.sent.removeAll()
+    e.wheel(3)                                   // SHTL : teinte, 2° par cran
+    e.tick(at: 2)
+    #expect(o.sent == [.add("SplitToningHighlightHue", 6)])
+
+    o.sent.removeAll()
+    tap(e, .cut, at: 3)                          // réinitialise la roue
+    #expect(o.sent == [.reset("SplitToningHighlightHue"), .reset("SplitToningHighlightSaturation"), .reset("ColorGradeHighlightLum")])
+
+    tap(e, .cam5, at: 4)                         // aucune note pendant l'étalonnage
+    #expect(!o.sent.contains(.action("rating 5")))
+    tap(e, .stopPlay, at: 5)
+    #expect(e.grade == nil)
+}

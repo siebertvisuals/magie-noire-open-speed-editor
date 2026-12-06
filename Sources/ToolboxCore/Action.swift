@@ -61,6 +61,7 @@ public struct Shortcut: Equatable, Sendable {
 ///     presets              parcourir les préréglages Lightroom (la molette choisit, rien n'est appliqué)
 ///     preset:apply         pendant le parcours : appliquer le préréglage en surbrillance
 ///     curve                Courbe des tonalités : points à la molette (voir CurveEditor)
+///     grade                Roues d'étalonnage : teinte, saturation, luminance par roue
 ///     panel                épingler / libérer le Panneau flottant
 ///     none                 rien (touche réservée aux combinaisons)
 ///
@@ -70,7 +71,7 @@ public enum Action: Equatable, Sendable {
     case shortcut(Shortcut)
     case reset, origin, escape
     case group(String)
-    case fine, keyMap, panel, nextProfile, presets, presetApply, curve, none
+    case fine, keyMap, panel, nextProfile, presets, presetApply, curve, grade, none
     case wheel(WheelRole)
     case wheelWhileHeld(WheelRole)
     case menu(String)
@@ -106,6 +107,7 @@ public enum Action: Equatable, Sendable {
             case "presets": self = .presets
             case "preset:apply": self = .presetApply
             case "curve": self = .curve
+            case "grade": self = .grade
             case "none", "": self = .none
             default: return nil
             }
@@ -136,6 +138,7 @@ public enum Action: Equatable, Sendable {
         case .presets: "Préréglages"
         case .presetApply: "Appliquer le préréglage"
         case .curve: "Courbe des tonalités"
+        case .grade: "Roues d'étalonnage"
         case .none: ""
         case .wheel(let r): r.label
         case .wheelWhileHeld(let r): r.label + " (tenir)"
@@ -214,6 +217,7 @@ public struct ActionSpec: Equatable, Sendable, Codable {
         case .presets: "presets"
         case .presetApply: "preset:apply"
         case .curve: "curve"
+        case .grade: "grade"
         case .none: "none"
         case .wheel(let r): "wheel:\(r.rawValue)"
         case .wheelWhileHeld(let r): "wheelhold:\(r.rawValue)"

@@ -40,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var keyMapPanel: OverlayPanel<KeyMapView>!
     var presetPanel: OverlayPanel<PresetBrowserView>!
     var curvePanel: OverlayPanel<CurveView>!
+    var gradePanel: OverlayPanel<GradeView>!
+    let gradeHover = HoverMap()
     var toastPanel: OverlayPanel<ToastView>!
     let toastModel = ToastModel()
     let hoverMap = HoverMap()
@@ -59,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         keyMapPanel = OverlayPanel(KeyMapView(engine: engine))
         presetPanel = OverlayPanel(PresetBrowserView(engine: engine, hover: presetHover))
         curvePanel = OverlayPanel(CurveView(engine: engine))
+        gradePanel = OverlayPanel(GradeView(engine: engine, hover: gradeHover))
         toastPanel = OverlayPanel(ToastView(model: toastModel))
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
@@ -355,6 +358,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let m = NSEvent.mouseLocation
         guard m != lastMouse else { return }
         lastMouse = m
+        if gradePanel.isShown, engine.grade != nil {
+            let gf = gradePanel.panel.frame
+            if gf.contains(m) {
+                let p = CGPoint(x: m.x - gf.minX, y: gf.maxY - m.y)
+                if let i = gradeHover.rows.first(where: { $0.value.contains(p) })?.key { engine.selectWheel(i) }
+            }
+            return
+        }
         if presetPanel.isShown, engine.presets != nil {
             let pf = presetPanel.panel.frame
             if pf.contains(m) {
@@ -407,6 +418,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 if curvePanel.isShown { curvePanel.relayout() } else { curvePanel.show(.nearMouse) }
             } else {
                 curvePanel.hide()
+            }
+            if engine.grade != nil {
+                if gradePanel.isShown { gradePanel.relayout() } else { gradePanel.show(.nearMouse) }
+            } else {
+                gradePanel.hide()
             }
             if engine.keyMapVisible {
                 if !keyMapPanel.isShown { keyMapPanel.show(.center) }

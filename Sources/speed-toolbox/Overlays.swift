@@ -279,6 +279,78 @@ struct CurveView: View {
     }
 }
 
+// MARK: Roues d'étalonnage
+
+struct GradeView: View {
+    let engine: Engine
+    let hover: HoverMap
+    private let size: CGFloat = 112
+
+    var body: some View {
+        Group {
+            if let g = engine.grade {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Étalonnage").font(.system(size: 13, weight: .semibold))
+                        Spacer()
+                        Text(Engine.GradeEditor.wheels[g.selected].name).font(.system(size: 12)).foregroundStyle(Color(white: 0.7))
+                    }
+                    HStack(spacing: 10) {
+                        ForEach(Array(Engine.GradeEditor.wheels.enumerated()), id: \.offset) { i, w in
+                            wheel(i, w, selected: i == g.selected)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Souris ou CAM 1–4 : choisir la roue")
+                        Text("SHTL : teinte · SCRL : saturation · JOG : luminance · ROLL : précis")
+                        Text("CUT : réinitialiser la roue · STOP/PLAY : valider · ESC : annuler")
+                    }
+                    .font(.system(size: 10.5)).foregroundStyle(Color(white: 0.56))
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(surface))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(stroke))
+                .coordinateSpace(name: "grade")
+            } else {
+                Color.clear.frame(width: 1, height: 1)
+            }
+        }
+        .foregroundStyle(Color.white)
+        .environment(\.colorScheme, .dark)
+        .fixedSize()
+    }
+
+    private func wheel(_ i: Int, _ w: Engine.GradeEditor.Wheel, selected: Bool) -> some View {
+        let v = engine.panel.values
+        let hue = v[w.hue] ?? 0, sat = v[w.sat] ?? 0, lum = v[w.lum] ?? 0
+        let r = size / 2
+        let theta = hue / 360 * 2 * Double.pi
+        let dx = cos(theta) * r * sat / 100, dy = sin(theta) * r * sat / 100
+        let tint = Color(hue: hue / 360, saturation: max(0.25, sat / 100), brightness: 1)
+        return VStack(spacing: 6) {
+            ZStack {
+                Circle().fill(AngularGradient(
+                    gradient: Gradient(colors: stride(from: 0.0, through: 1.0, by: 1.0 / 12).map { Color(hue: $0, saturation: 0.85, brightness: 0.95) }),
+                    center: .center))
+                Circle().fill(RadialGradient(colors: [Color(white: 0.5), Color(white: 0.5).opacity(0)], center: .center, startRadius: 0, endRadius: r))
+                Circle().stroke(selected ? Color.white : Color.white.opacity(0.15), lineWidth: selected ? 3 : 1)
+                Circle().fill(sat > 0.5 ? tint : Color.white).frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(Color.black.opacity(0.6), lineWidth: 2))
+                    .offset(x: dx, y: dy)
+            }
+            .frame(width: size, height: size)
+            Text(w.name).font(.system(size: 11, weight: selected ? .semibold : .regular))
+            Text("T \(Int(hue.rounded()))° · S \(Int(sat.rounded()))")
+                .font(.system(size: 10, design: .monospaced)).foregroundStyle(Color(white: 0.7))
+            Text("L \(lum > 0 ? "+" : "")\(Int(lum.rounded()))")
+                .font(.system(size: 10, design: .monospaced)).foregroundStyle(Color(white: 0.7))
+        }
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 12).fill(selected ? Color.white.opacity(0.08) : Color.clear))
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("grade")) }) { hover.rows[i] = $0 }
+    }
+}
+
 // MARK: Notification brève
 
 final class ToastModel: ObservableObject {
