@@ -282,105 +282,204 @@ struct SettingsView: View {
             .flatMap { entry in Key.allCases.first { $0.label == entry.key } }
     }
 
+    @State private var showAddParam = false
+    @State private var paramSearch = ""
+
+    private func setOpeningKey(_ name: String, for label: String) {
+        model.edit { c in
+            for (k, b) in c.profiles[profileIndex].keys where b.press?.text == "group:\(label)" {
+                var nb = b; nb.press = nil
+                c.profiles[profileIndex].keys[k] = (nb.double == nil && nb.long == nil) ? nil : nb
+            }
+            if !name.isEmpty {
+                var b = c.profiles[profileIndex].keys[name] ?? KeyBinding()
+                b.press = ActionSpec("group:\(label)")
+                c.profiles[profileIndex].keys[name] = b
+            }
+        }
+    }
+
+    private func rename(panel i: Int, from old: String, to v: String) {
+        model.edit { c in
+            var all = c.effectivePanels
+            all[i].label = v
+            c.panels = all
+            for pi in c.profiles.indices {
+                for (k, var b) in c.profiles[pi].keys where b.press?.text == "group:\(old)" {
+                    b.press = ActionSpec("group:\(v)")
+                    c.profiles[pi].keys[k] = b
+                }
+            }
+        }
+    }
+
+    private func fmt(_ v: Double) -> String { v == v.rounded() ? String(Int(v)) : String(v) }
+
     private var panelsTab: some View {
         let panels = model.config.effectivePanels
         let i = min(panelIndex, max(0, panels.count - 1))
-        return HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading) {
+        return HStack(alignment: .top, spacing: 0) {
+            // Liste des panneaux
+            VStack(spacing: 0) {
                 List(selection: Binding(get: { Optional(i) }, set: { panelIndex = $0 ?? 0 })) {
                     ForEach(Array(panels.enumerated()), id: \.offset) { n, p in
-                        Text(p.label).tag(n)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(p.label).font(.system(size: 13, weight: .semibold))
+                            HStack(spacing: 6) {
+                                Text("\(p.params.count) curseur\(p.params.count > 1 ? "s" : "")")
+                                if let k = openingKey(of: p.label) {
+                                    Text(k.label).font(.system(size: 9, weight: .medium, design: .monospaced))
+                                        .padding(.horizontal, 5).padding(.vertical, 1)
+                                        .background(Capsule().fill(Color.accentColor.opacity(0.18)))
+                                }
+                            }
+                            .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 3)
+                        .tag(n)
+                    }
+                    .onMove { from, to in
+                        editPanels { $0.move(fromOffsets: from, toOffset: to) }
+                        if let f = from.first { panelIndex = f < to ? to - 1 : to }
                     }
                 }
-                HStack {
-                    Button("Nouveau") {
+                .listStyle(.sidebar)
+                Divider()
+                HStack(spacing: 4) {
+                    Button {
                         editPanels { $0.append(PanelDef(label: "Panneau \($0.count + 1)", params: [])) }
                         panelIndex = panels.count
-                    }
-                    Button("Supprimer") {
+                    } label: { Label("Nouveau", systemImage: "plus") }
+                    Spacer()
+                    Button {
                         editPanels { if $0.count > 1 { $0.remove(at: i) } }
                         panelIndex = max(0, i - 1)
-                    }.disabled(panels.count <= 1)
+                    } label: { Image(systemName: "trash") }
+                    .help("Supprimer ce panneau")
+                    .disabled(panels.count <= 1)
                 }
-                HStack {
-                    Button { guard i > 0 else { return }; editPanels { $0.swapAt(i, i - 1) }; panelIndex = i - 1 } label: { Image(systemName: "arrow.up") }
-                    Button { guard i < panels.count - 1 else { return }; editPanels { $0.swapAt(i, i + 1) }; panelIndex = i + 1 } label: { Image(systemName: "arrow.down") }
-                }
+                .buttonStyle(.borderless)
+                .padding(8)
             }
-            .frame(width: 210)
-            if panels.indices.contains(i) {
-                let p = panels[i]
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        TextField("Nom du panneau", text: Binding(get: { p.label }, set: { v in
-                            let old = p.label
-                            model.edit { c in
-                                var all = c.effectivePanels
-                                all[i].label = v
-                                c.panels = all
-                                for pi in c.profiles.indices {
-                                    for (k, var b) in c.profiles[pi].keys where b.press?.text == "group:\(old)" {
-                                        b.press = ActionSpec("group:\(v)")
-                                        c.profiles[pi].keys[k] = b
-                                    }
-                                }
-                            }
-                        }))
-                        .frame(width: 220)
-                        Picker("Touche (tenir)", selection: Binding(get: { openingKey(of: p.label)?.label ?? "" }, set: { name in
-                            model.edit { c in
-                                for (k, b) in c.profiles[profileIndex].keys where b.press?.text == "group:\(p.label)" {
-                                    var nb = b; nb.press = nil
-                                    c.profiles[profileIndex].keys[k] = (nb.double == nil && nb.long == nil) ? nil : nb
-                                }
-                                if !name.isEmpty {
-                                    var b = c.profiles[profileIndex].keys[name] ?? KeyBinding()
-                                    b.press = ActionSpec("group:\(p.label)")
-                                    c.profiles[profileIndex].keys[name] = b
-                                }
-                            }
-                        })) {
-                            Text("Aucune").tag("")
-                            ForEach(Key.allCases, id: \.rawValue) { Text($0.label).tag($0.label) }
-                        }
-                        .frame(width: 280)
-                    }
-                    Text("Curseurs du panneau, dans l'ordre. Le panneau s'ouvre en tenant sa touche (profil « \(model.config.profiles[profileIndex].name) »).")
-                        .font(.caption).foregroundStyle(.secondary)
-                    List {
-                        ForEach(Array(p.params.enumerated()), id: \.offset) { n, d in
-                            HStack {
-                                Text(d.name)
-                                Text(d.id).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
-                                Spacer()
-                                Button { guard n > 0 else { return }; editPanels { $0[i].params.swapAt(n, n - 1) } } label: { Image(systemName: "arrow.up") }
-                                    .buttonStyle(.borderless)
-                                Button { guard n < p.params.count - 1 else { return }; editPanels { $0[i].params.swapAt(n, n + 1) } } label: { Image(systemName: "arrow.down") }
-                                    .buttonStyle(.borderless)
-                                Button { editPanels { $0[i].params.remove(at: n) } } label: { Image(systemName: "minus.circle") }
-                                    .buttonStyle(.borderless)
-                            }
-                        }
-                    }
-                    Menu("Ajouter un curseur") {
-                        ForEach(Catalog.known, id: \.0) { cat in
-                            Menu(cat.0) {
-                                ForEach(cat.1, id: \.id) { param in
-                                    Button(param.name) { editPanels { $0[i].params.append(ParamDef(param)) } }
-                                }
-                            }
-                        }
-                    }
-                    .frame(width: 200)
-                    if model.config.panels != nil {
-                        Button("Revenir aux panneaux par défaut") { model.edit { $0.panels = nil }; panelIndex = 0 }
-                    }
+            .frame(width: 220)
+            Divider()
+            if panels.indices.contains(i) { panelEditor(panels[i], index: i) } else { Spacer() }
+        }
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08)))
+        .padding(.top, 6)
+    }
+
+    private func panelEditor(_ p: PanelDef, index i: Int) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                TextField("Nom du panneau", text: Binding(get: { p.label }, set: { rename(panel: i, from: p.label, to: $0) }))
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 22, weight: .semibold))
+                Text("Un panneau est un groupe de curseurs que tu règles à la molette.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 10) {
+                Image(systemName: "hand.tap").foregroundStyle(.secondary)
+                Text("S'ouvre en tenant")
+                Picker("", selection: Binding(get: { openingKey(of: p.label)?.label ?? "" },
+                                              set: { setOpeningKey($0, for: p.label) })) {
+                    Text("Aucune touche").tag("")
+                    ForEach(Key.allCases, id: \.rawValue) { Text($0.label).tag($0.label) }
                 }
-            } else {
+                .labelsHidden().frame(width: 170)
+                Text("dans le profil « \(model.config.profiles[profileIndex].name) »")
+                    .font(.caption).foregroundStyle(.secondary)
                 Spacer()
             }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.08)))
+
+            HStack {
+                Text("Curseurs").font(.headline)
+                Spacer()
+                Button { paramSearch = ""; showAddParam = true } label: { Label("Ajouter un curseur", systemImage: "plus.circle.fill") }
+                    .popover(isPresented: $showAddParam, arrowEdge: .bottom) { addParamPicker(panel: i, current: p) }
+            }
+            if p.params.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "slider.horizontal.3").font(.system(size: 28)).foregroundStyle(.secondary)
+                    Text("Aucun curseur").font(.headline)
+                    Text("Ajoute des curseurs Lightroom : exposition, teintes, mixage couleur…")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List {
+                    ForEach(Array(p.params.enumerated()), id: \.offset) { n, d in
+                        HStack(spacing: 10) {
+                            Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+                            Text("\(n + 1)").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).frame(width: 18)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(d.name).font(.system(size: 13, weight: .medium))
+                                Text("\(d.id) · \(fmt(d.min)) à \(fmt(d.max))")
+                                    .font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button { editPanels { $0[i].params.remove(at: n) } } label: { Image(systemName: "xmark.circle.fill") }
+                                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Retirer ce curseur")
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .onMove { from, to in editPanels { $0[i].params.move(fromOffsets: from, toOffset: to) } }
+                }
+                .listStyle(.inset)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                Text("Glisse les lignes pour changer l'ordre.").font(.caption).foregroundStyle(.secondary)
+            }
+            if model.config.panels != nil {
+                Button("Revenir aux panneaux par défaut") { model.edit { $0.panels = nil }; panelIndex = 0 }
+                    .buttonStyle(.link).font(.caption)
+            }
         }
-        .padding(.top, 6)
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func addParamPicker(panel i: Int, current p: PanelDef) -> some View {
+        let q = paramSearch.trimmingCharacters(in: .whitespaces).lowercased()
+        let have = Set(p.params.map(\.id))
+        return VStack(spacing: 0) {
+            TextField("Rechercher un curseur", text: $paramSearch)
+                .textFieldStyle(.roundedBorder).padding(10)
+            Divider()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    ForEach(Catalog.known, id: \.0) { cat in
+                        let items = cat.1.filter { q.isEmpty || $0.name.lowercased().contains(q) || cat.0.lowercased().contains(q) }
+                        if !items.isEmpty {
+                            Section {
+                                ForEach(items, id: \.id) { param in
+                                    Button {
+                                        if !have.contains(param.id) { editPanels { $0[i].params.append(ParamDef(param)) } }
+                                    } label: {
+                                        HStack {
+                                            Text(param.name)
+                                            Spacer()
+                                            if have.contains(param.id) { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                                        }
+                                        .contentShape(Rectangle())
+                                        .padding(.horizontal, 12).padding(.vertical, 5)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            } header: {
+                                Text(cat.0).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                    .padding(.horizontal, 12).padding(.vertical, 4)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(.bar)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: 300, height: 380)
     }
 
     // MARK: Macros
