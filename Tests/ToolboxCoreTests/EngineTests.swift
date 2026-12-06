@@ -210,3 +210,55 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     #expect(e.describe(.cam6).extra == "×2 Sans marquage")
     #expect(e.describe(.syncBin).extra == "+ 7 combinaisons")
 }
+
+// MARK: Macros
+
+@Test func macroPlaysStepsWithPausesAndCanBeCancelled() {
+    var c = Config.defaults
+    c.macros["copier-coller"] = ["key:⌘C", "wait:200", "text:ok", "lr:pick", "macro:fin"]
+    c.macros["fin"] = ["key:⌘V"]
+    c.profiles[0].keys["CAM 1"] = KeyBinding(press: ActionSpec("macro:copier-coller"))
+    let e = Engine(config: c)
+    var log: [String] = []
+    var pending: [(TimeInterval, () -> Void)] = []
+    e.postShortcut = { log.append("key \($0.display)") }
+    e.typeText = { log.append("text \($0)") }
+    e.send = { log.append("send \($0.line)") }
+    e.schedule = { d, f in pending.append((d, f)) }
+    e.frontAppChanged(Config.lightroomBundleID)
+
+    e.keyDown(.cam1, at: 0); e.keyUp(.cam1, at: 0.05)
+    #expect(log == ["key ⌘C"])
+    func step() { let n = pending.removeFirst(); n.1() }
+    step(); #expect(log == ["key ⌘C"]) // l'étape « wait » ne fait rien…
+    #expect(pending[0].0 == 0.2)       // …mais l'étape suivante attend la pause demandée
+    step(); #expect(log == ["key ⌘C", "text ok"])
+    step(); step()
+    #expect(log == ["key ⌘C", "text ok", "send do pick", "key ⌘V"])
+    #expect(pending.isEmpty)
+
+    // Une macro relancée abandonne la précédente.
+    log.removeAll()
+    e.runMacro("copier-coller")
+    e.runMacro("fin")
+    #expect(log == ["key ⌘C", "key ⌘V"])
+    while !pending.isEmpty { step() }
+    #expect(log == ["key ⌘C", "key ⌘V"])
+}
+
+@Test func configFlagsBrokenMacroSteps() {
+    var c = Config.defaults
+    c.macros["a"] = ["key:⌘C", "bidon", "macro:inconnue"]
+    #expect(c.problems().sorted() == ["Macro a : macro inconnue « inconnue »", "Macro a : étape illisible « bidon »"].sorted())
+}
+
+@Test func oldConfigWithoutMacrosStillLoads() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("st-old-\(UUID()).json")
+    defer { try? FileManager.default.removeItem(at: url) }
+    var c = Config.defaults; c.macros = [:]
+    try c.save(to: url)
+    var json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+    json["macros"] = nil
+    try JSONSerialization.data(withJSONObject: json).write(to: url)
+    #expect(try Config.load(from: url).macros.isEmpty)
+}

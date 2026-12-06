@@ -62,6 +62,19 @@ final class InputPoster {
         }
     }
 
+    func type(_ text: String) {
+        guard ensureTrusted() else { return }
+        let src = CGEventSource(stateID: .hidSystemState)
+        for ch in text {
+            let units = Array(String(ch).utf16)
+            for down in [true, false] {
+                let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down)
+                e?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+                e?.post(tap: .cghidEventTap)
+            }
+        }
+    }
+
     func scroll(_ steps: Int) {
         guard ensureTrusted() else { return }
         // Molette vers la droite = descendre.

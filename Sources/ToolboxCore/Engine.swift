@@ -35,6 +35,12 @@ public final class Engine {
     }
     @ObservationIgnored public var postShortcut: (Shortcut) -> Void = { _ in }
     @ObservationIgnored public var postScroll: (Int) -> Void = { _ in }
+    @ObservationIgnored public var typeText: (String) -> Void = { _ in }
+    @ObservationIgnored public var openTarget: (String) -> Void = { _ in }
+    /// Exécute `f` après `delay` secondes (les tests y mettent une horloge à eux).
+    @ObservationIgnored public var schedule: (TimeInterval, @escaping () -> Void) -> Void = { d, f in
+        DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: f)
+    }
     /// Message bref à l'écran (changement de profil, action lancée).
     @ObservationIgnored public var toast: (String) -> Void = { _ in }
     /// Le Panneau flottant doit s'afficher (geste dans un profil qui l'utilise).
@@ -107,6 +113,7 @@ public final class Engine {
         guard config.profiles.indices.contains(i) else { return }
         let changed = i != profileIndex
         releaseAll()
+        cancelMacro()
         profileIndex = i
         baseWheel = config.profiles[i].wheel
         if changed && announce { toast("Profil : \(config.profiles[i].name)") }
@@ -292,9 +299,47 @@ public final class Engine {
             toast(r.label + " (tenir)")
         case .menu(let id):
             openMenu(id, opener: key)
-        case .none:
+        case .macro(let name):
+            runMacro(name)
+        case .text(let t):
+            typeText(t)
+        case .open(let target):
+            openTarget(target)
+        case .wait, .none:
             break
         }
+    }
+
+    // MARK: Macros
+
+    @ObservationIgnored private var macroToken = 0
+
+    /// Étapes d'une macro, macros imbriquées dépliées (4 niveaux au plus).
+    func expand(_ name: String, depth: Int = 0) -> [ActionSpec]? {
+        guard depth < 4, let lines = config.macros[name] else { return nil }
+        var out: [ActionSpec] = []
+        for line in lines {
+            guard let spec = ActionSpec(line) else { continue }
+            if case .macro(let inner) = spec.action { out += expand(inner, depth: depth + 1) ?? [] } else { out.append(spec) }
+        }
+        return out
+    }
+
+    public func runMacro(_ name: String) {
+        guard let steps = expand(name) else { toast("Macro « \(name) » introuvable"); return }
+        macroToken += 1
+        playMacro(steps, at: 0, token: macroToken)
+    }
+
+    /// Une macro en cours est abandonnée dès qu'une autre démarre ou qu'on change de profil.
+    public func cancelMacro() { macroToken += 1 }
+
+    private func playMacro(_ steps: [ActionSpec], at i: Int, token: Int) {
+        guard token == macroToken, i < steps.count else { return }
+        var delay = 0.03   // petit intervalle entre deux raccourcis, pour que l'app les prenne tous
+        if case .wait(let ms) = steps[i].action { delay = Double(ms) / 1000 } else { run(steps[i]) }
+        guard i + 1 < steps.count else { return }
+        schedule(delay) { [weak self] in self?.playMacro(steps, at: i + 1, token: token) }
     }
 
     /// Le panneau montre déjà le résultat de ces commandes : pas de message.

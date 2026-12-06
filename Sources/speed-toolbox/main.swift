@@ -58,6 +58,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.send = { [weak self] cmd in _ = self?.link.send(cmd) }
         engine.postShortcut = { [weak self] s in self?.poster.post(s) }
         engine.postScroll = { [weak self] n in self?.poster.scroll(n) }
+        engine.typeText = { [weak self] t in self?.poster.type(t) }
+        engine.openTarget = { target in
+            if target.contains("://"), let url = URL(string: target) {
+                NSWorkspace.shared.open(url)
+            } else {
+                let path = (target as NSString).expandingTildeInPath
+                if FileManager.default.fileExists(atPath: path) {
+                    NSWorkspace.shared.open(URL(fileURLWithPath: path))
+                } else {
+                    // « Safari », « Photoshop »… : le nom d'une app.
+                    let p = Process()
+                    p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+                    p.arguments = ["-a", target]
+                    try? p.run()
+                }
+            }
+        }
         engine.toast = { [weak self] t in self?.showToast(t) }
         engine.onPanelActivity = { [weak self] in self?.panelActivity() }
         engine.onOverlayChange = { [weak self] in self?.overlaysChanged() }

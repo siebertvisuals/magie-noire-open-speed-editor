@@ -53,6 +53,10 @@ public struct Shortcut: Equatable, Sendable {
 ///     wheel:navigate       rôle de la molette (appui)
 ///     wheelhold:navigate   (tenir) rôle de la molette le temps de l'appui
 ///     menu:lightroom       Menu rapide
+///     macro:nom            suite d'actions définie dans « macros » de la configuration
+///     wait:200             (dans une macro) pause en millisecondes
+///     text:Bonjour         (dans une macro) saisie de texte
+///     open:https://…       ouvrir une app, un fichier ou une URL
 ///     profile:next         profil suivant pour cette app
 ///     panel                épingler / libérer le Panneau flottant
 ///     none                 rien (touche réservée aux combinaisons)
@@ -67,6 +71,10 @@ public enum Action: Equatable, Sendable {
     case wheel(WheelRole)
     case wheelWhileHeld(WheelRole)
     case menu(String)
+    case macro(String)
+    case wait(Int)          // millisecondes, dans une macro
+    case text(String)       // saisie de texte
+    case open(String)       // app, fichier ou URL
 
     public init?(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespaces)
@@ -79,6 +87,10 @@ public enum Action: Equatable, Sendable {
         else if let a = arg("wheel:"), let r = WheelRole(rawValue: a) { self = .wheel(r) }
         else if let a = arg("wheelhold:"), let r = WheelRole(rawValue: a) { self = .wheelWhileHeld(r) }
         else if let a = arg("menu:"), !a.isEmpty { self = .menu(a) }
+        else if let a = arg("macro:"), !a.isEmpty { self = .macro(a) }
+        else if let a = arg("wait:"), let ms = Int(a), ms >= 0 { self = .wait(ms) }
+        else if t.hasPrefix("text:") { self = .text(String(t.dropFirst(5))) }
+        else if let a = arg("open:"), !a.isEmpty { self = .open(a) }
         else {
             switch t {
             case "reset": self = .reset
@@ -119,6 +131,10 @@ public enum Action: Equatable, Sendable {
         case .wheel(let r): r.label
         case .wheelWhileHeld(let r): r.label + " (tenir)"
         case .menu: "Menu rapide"
+        case .macro(let m): "Macro \(m)"
+        case .wait(let ms): "Attendre \(ms) ms"
+        case .text(let t): "Texte « \(t) »"
+        case .open(let o): "Ouvrir \(o)"
         }
     }
 
@@ -188,6 +204,10 @@ public struct ActionSpec: Equatable, Sendable, Codable {
         case .wheel(let r): "wheel:\(r.rawValue)"
         case .wheelWhileHeld(let r): "wheelhold:\(r.rawValue)"
         case .menu(let m): "menu:\(m)"
+        case .macro(let m): "macro:\(m)"
+        case .wait(let ms): "wait:\(ms)"
+        case .text(let t): "text:\(t)"
+        case .open(let o): "open:\(o)"
         }
         return label == action.label ? base : "\(base) | \(label)"
     }

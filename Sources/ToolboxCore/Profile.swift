@@ -52,18 +52,41 @@ public struct Config: Codable, Equatable, Sendable {
     public var longDelay: TimeInterval
     public var hideDelay: TimeInterval
     public var pauseWhenResolveRuns: Bool
+    /// Macros : nom → étapes (« key:⌘C », « wait:200 », « text:… », « lr:… »…).
+    public var macros: [String: [String]]
     public var profiles: [Profile]
 
     public init(doubleDelay: TimeInterval = 0.3, longDelay: TimeInterval = 0.45, hideDelay: TimeInterval = 2,
-                pauseWhenResolveRuns: Bool = true, profiles: [Profile]) {
+                pauseWhenResolveRuns: Bool = true, macros: [String: [String]] = [:], profiles: [Profile]) {
         self.doubleDelay = doubleDelay; self.longDelay = longDelay; self.hideDelay = hideDelay
-        self.pauseWhenResolveRuns = pauseWhenResolveRuns; self.profiles = profiles
+        self.pauseWhenResolveRuns = pauseWhenResolveRuns; self.macros = macros; self.profiles = profiles
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, macros, profiles
+    }
+
+    /// Les anciennes configurations n'ont pas de « macros » : on tolère.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        doubleDelay = try c.decode(TimeInterval.self, forKey: .doubleDelay)
+        longDelay = try c.decode(TimeInterval.self, forKey: .longDelay)
+        hideDelay = try c.decode(TimeInterval.self, forKey: .hideDelay)
+        pauseWhenResolveRuns = try c.decode(Bool.self, forKey: .pauseWhenResolveRuns)
+        macros = try c.decodeIfPresent([String: [String]].self, forKey: .macros) ?? [:]
+        profiles = try c.decode([Profile].self, forKey: .profiles)
     }
 
     /// Noms de touches inconnus ou actions illisibles, pour prévenir l'utilisateur.
     public func problems() -> [String] {
         let names = Set(Key.allCases.map(\.label))
         var out: [String] = []
+        for (name, steps) in macros {
+            for s in steps {
+                guard let spec = ActionSpec(s) else { out.append("Macro \(name) : étape illisible « \(s) »"); continue }
+                if case .macro(let m) = spec.action, !macros.keys.contains(m) { out.append("Macro \(name) : macro inconnue « \(m) »") }
+            }
+        }
         for p in profiles {
             for k in p.keys.keys where !names.contains(k) { out.append("\(p.name) : touche inconnue « \(k) »") }
             for c in p.combos {
