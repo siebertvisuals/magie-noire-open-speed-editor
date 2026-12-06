@@ -178,6 +178,107 @@ struct PresetBrowserView: View {
     }
 }
 
+// MARK: Courbe des tonalités
+
+struct CurveView: View {
+    let engine: Engine
+    private let plot: CGFloat = 300
+
+    private func tint(_ ch: String) -> Color {
+        switch ch {
+        case "red": Color(red: 1.0, green: 0.27, blue: 0.23)
+        case "green": Color(red: 0.19, green: 0.82, blue: 0.35)
+        case "blue": Color(red: 0.25, green: 0.55, blue: 1.0)
+        default: Color.white
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let c = engine.curve {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 4) {
+                        Text("Courbe").font(.system(size: 13, weight: .semibold))
+                        Spacer()
+                        ForEach(Array(Engine.CurveEditor.channels.enumerated()), id: \.offset) { i, ch in
+                            let on = ch == c.channel
+                            Text(["RVB", "R", "V", "B"][i])
+                                .font(.system(size: 11, weight: .semibold))
+                                .frame(width: 34, height: 24)
+                                .background(Capsule().fill(on ? tint(ch).opacity(0.9) : Color.white.opacity(0.08)))
+                                .foregroundStyle(on ? Color.black.opacity(0.85) : Color(white: 0.75))
+                        }
+                    }
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35))
+                        Canvas { ctx, size in draw(c, ctx, size) }
+                        if c.loading {
+                            Text("Lecture de la courbe…").font(.system(size: 12)).foregroundStyle(Color(white: 0.6))
+                        }
+                    }
+                    .frame(width: plot, height: plot)
+                    .frame(maxWidth: .infinity)
+                    HStack {
+                        if !c.loading {
+                            let p = c.points[c.selected]
+                            Text("Point \(c.selected + 1) / \(c.points.count)")
+                            Spacer()
+                            Text("X \(Int(p.x.rounded()))  ·  Y \(Int(p.y.rounded()))").font(.system(size: 12, design: .monospaced))
+                        }
+                    }
+                    .font(.system(size: 12)).foregroundStyle(Color(white: 0.75))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("SHTL : hauteur · JOG : choisir le point · SCRL : position")
+                        Text("CAM 1–4 : canal · CAM 7 : ajouter · CAM 8 : retirer · CUT : remettre droite")
+                        Text("\(c.opener?.label ?? "Touche") : valider · ESC : annuler")
+                    }
+                    .font(.system(size: 10.5)).foregroundStyle(Color(white: 0.56))
+                }
+                .padding(14)
+                .frame(width: 340)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(surface))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(stroke))
+            } else {
+                Color.clear.frame(width: 1, height: 1)
+            }
+        }
+        .foregroundStyle(Color.white)
+        .environment(\.colorScheme, .dark)
+        .fixedSize()
+    }
+
+    private func draw(_ c: Engine.CurveEditor, _ ctx: GraphicsContext, _ size: CGSize) {
+        let w = size.width, h = size.height
+        func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x / 255 * w, y: h - y / 255 * h) }
+        var grid = Path()
+        for i in 1..<4 {
+            let f = CGFloat(i) / 4
+            grid.move(to: CGPoint(x: f * w, y: 0)); grid.addLine(to: CGPoint(x: f * w, y: h))
+            grid.move(to: CGPoint(x: 0, y: f * h)); grid.addLine(to: CGPoint(x: w, y: f * h))
+        }
+        ctx.stroke(grid, with: .color(.white.opacity(0.10)), lineWidth: 1)
+        var diag = Path(); diag.move(to: pt(0, 0)); diag.addLine(to: pt(255, 255))
+        ctx.stroke(diag, with: .color(.white.opacity(0.12)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+        guard !c.loading else { return }
+        var line = Path()
+        var first = true
+        for x in stride(from: c.points[0].x, through: c.points[c.points.count - 1].x, by: 2) {
+            let p = pt(x, CurveMath.value(c.points, at: x))
+            if first { line.move(to: p); first = false } else { line.addLine(to: p) }
+        }
+        line.addLine(to: pt(c.points[c.points.count - 1].x, c.points[c.points.count - 1].y))
+        ctx.stroke(line, with: .color(tint(c.channel)), lineWidth: 2.5)
+        for (i, p) in c.points.enumerated() {
+            let sel = i == c.selected
+            let r: CGFloat = sel ? 7 : 4.5
+            let q = pt(p.x, p.y)
+            let dot = Path(ellipseIn: CGRect(x: q.x - r, y: q.y - r, width: r * 2, height: r * 2))
+            ctx.fill(dot, with: .color(sel ? .white : tint(c.channel)))
+            if sel { ctx.stroke(dot, with: .color(tint(c.channel)), lineWidth: 2) }
+        }
+    }
+}
+
 // MARK: Notification brève
 
 final class ToastModel: ObservableObject {

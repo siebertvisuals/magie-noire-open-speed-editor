@@ -60,6 +60,7 @@ public struct Shortcut: Equatable, Sendable {
 ///     profile:next         profil suivant pour cette app
 ///     presets              parcourir les préréglages Lightroom (la molette choisit, rien n'est appliqué)
 ///     preset:apply         pendant le parcours : appliquer le préréglage en surbrillance
+///     curve                Courbe des tonalités : points à la molette (voir CurveEditor)
 ///     panel                épingler / libérer le Panneau flottant
 ///     none                 rien (touche réservée aux combinaisons)
 ///
@@ -69,7 +70,7 @@ public enum Action: Equatable, Sendable {
     case shortcut(Shortcut)
     case reset, origin, escape
     case group(String)
-    case fine, keyMap, panel, nextProfile, presets, presetApply, none
+    case fine, keyMap, panel, nextProfile, presets, presetApply, curve, none
     case wheel(WheelRole)
     case wheelWhileHeld(WheelRole)
     case menu(String)
@@ -104,6 +105,7 @@ public enum Action: Equatable, Sendable {
             case "profile:next": self = .nextProfile
             case "presets": self = .presets
             case "preset:apply": self = .presetApply
+            case "curve": self = .curve
             case "none", "": self = .none
             default: return nil
             }
@@ -133,6 +135,7 @@ public enum Action: Equatable, Sendable {
         case .nextProfile: "Profil suivant"
         case .presets: "Préréglages"
         case .presetApply: "Appliquer le préréglage"
+        case .curve: "Courbe des tonalités"
         case .none: ""
         case .wheel(let r): r.label
         case .wheelWhileHeld(let r): r.label + " (tenir)"
@@ -210,6 +213,7 @@ public struct ActionSpec: Equatable, Sendable, Codable {
         case .nextProfile: "profile:next"
         case .presets: "presets"
         case .presetApply: "preset:apply"
+        case .curve: "curve"
         case .none: "none"
         case .wheel(let r): "wheel:\(r.rawValue)"
         case .wheelWhileHeld(let r): "wheelhold:\(r.rawValue)"

@@ -27,6 +27,29 @@ public final class Engine {
         public var rows: [String] { ["Réglages actuels"] + names }
     }
 
+    /// Courbe des tonalités en cours d'édition : la molette déplace le point choisi.
+    public struct CurveEditor: Equatable, Sendable {
+        public static let channels = ["rgb", "red", "green", "blue"]
+        public var channel = "rgb"
+        public var points: [CurvePoint] = CurveMath.linear
+        public var selected = 0
+        public var loading = true
+        public let opener: Key?
+        /// Courbes lues à l'ouverture, pour revenir en arrière (ESC).
+        public var originals: [String: [CurvePoint]] = [:]
+        /// Canaux modifiés depuis l'ouverture.
+        public var edited: Set<String> = []
+
+        public var channelLabel: String {
+            switch channel {
+            case "red": "Rouge"
+            case "green": "Vert"
+            case "blue": "Bleu"
+            default: "RVB"
+            }
+        }
+    }
+
     public struct QuickMenu: Equatable, Sendable {
         public let id: String
         public let opener: Key
@@ -41,6 +64,11 @@ public final class Engine {
     public private(set) var baseWheel: WheelRole
     public private(set) var menu: QuickMenu?
     public private(set) var presets: PresetBrowser?
+    public private(set) var curve: CurveEditor?
+    @ObservationIgnored private var curveDirty = false
+    @ObservationIgnored private var curveLastSend: TimeInterval = 0
+    @ObservationIgnored private var curveAccumulator = 0
+    public var curveSendInterval: TimeInterval = 0.08
     public private(set) var keyMapVisible = false
     public private(set) var panelPinned = false
     /// Suspendu (fenêtre de réglages ouverte) : l'appareil ne déclenche rien et
@@ -151,6 +179,7 @@ public final class Engine {
         detector.reset()
         menu = nil
         if presets != nil { closePresets(keep: false) }
+        if curve != nil { closeCurve(keep: true) }
         keyMapVisible = false
     }
 
@@ -159,6 +188,8 @@ public final class Engine {
     public func keyDown(_ key: Key, at t: TimeInterval) {
         if suspended { onSuspendedKey(key); return }
         defer { if !down.contains(key) { down.append(key) } }
+
+        if curve != nil, curveKey(key) { consumed.insert(key); return }
 
         if let p = presets {
             if profile.binding(key)?.press?.action == .presetApply {
@@ -222,6 +253,7 @@ public final class Engine {
 
     public func tick(at t: TimeInterval) {
         if suspended { return }
+        if curveDirty, t - curveLastSend >= curveSendInterval { flushCurve(at: t) }
         handle(detector.tick(at: t))
     }
 
@@ -237,6 +269,7 @@ public final class Engine {
 
     public func wheel(_ steps: Int) {
         guard steps != 0, !suspended else { return }
+        if curve != nil { curveWheel(steps); return }
         if var p = presets {
             guard !p.loading else { return }
             presetAccumulator += steps
@@ -365,6 +398,8 @@ public final class Engine {
             openMenu(id, opener: key)
         case .presets:
             openPresets(opener: key)
+        case .curve:
+            openCurve(opener: key)
         case .macro(let name):
             runMacro(name)
         case .text(let t):
@@ -405,12 +440,132 @@ public final class Engine {
     /// Messages du plugin : le panneau d'abord, puis ce qui concerne le moteur.
     public func receive(_ message: PluginMessage) {
         panel.receive(message)
+        if case .curve(let ch, let pts) = message, var c = curve, ch == c.channel {
+            let pts = pts.count >= 2 ? pts : CurveMath.linear
+            if c.originals[ch] == nil { c.originals[ch] = pts }
+            c.points = pts
+            c.selected = Swift.min(c.selected, pts.count - 1)
+            c.loading = false
+            curve = c
+            onOverlayChange()
+        }
         if case .presets(let names) = message, var p = presets {
             p.names = names
             p.loading = false
             presets = p
             if names.isEmpty { toast("Aucun préréglage trouvé"); closePresets(keep: false) }
             onOverlayChange()
+        }
+    }
+
+    // MARK: Courbe des tonalités
+
+    public func openCurve(opener: Key?) {
+        guard profile.panel, panel.inDevelop, panel.connected else { toast("Courbe : passez en Développement"); return }
+        if curve != nil { closeCurve(keep: true); return }
+        curveAccumulator = 0
+        curveDirty = false
+        curve = CurveEditor(opener: opener)
+        send(.curveGet("rgb"))
+        onOverlayChange()
+    }
+
+    /// Valider garde la courbe ; annuler rétablit celles du début.
+    public func closeCurve(keep: Bool) {
+        guard let c = curve else { return }
+        if keep {
+            if curveDirty { flushCurve(at: curveLastSend + curveSendInterval) }
+        } else {
+            for ch in c.edited { if let o = c.originals[ch] { send(.curveSet(ch, o)) } }
+            curveDirty = false
+        }
+        curve = nil
+        onOverlayChange()
+    }
+
+    private func flushCurve(at t: TimeInterval) {
+        guard let c = curve else { curveDirty = false; return }
+        curveDirty = false
+        curveLastSend = t
+        send(.curveSet(c.channel, c.points))
+    }
+
+    /// Touches propres à la courbe : true si la touche est prise.
+    private func curveKey(_ key: Key) -> Bool {
+        guard var c = curve else { return false }
+        if key == c.opener || profile.binding(key)?.press?.action == .curve {
+            closeCurve(keep: true); toast("Courbe appliquée"); return true
+        }
+        if profile.binding(key)?.press?.action == .escape {
+            closeCurve(keep: false); toast("Courbe annulée"); return true
+        }
+        switch key {
+        case .cam1, .cam2, .cam3, .cam4:
+            let ch = CurveEditor.channels[[Key.cam1, .cam2, .cam3, .cam4].firstIndex(of: key)!]
+            if ch != c.channel {
+                if curveDirty { flushCurve(at: curveLastSend + curveSendInterval) }
+                c.channel = ch; c.loading = true; c.selected = 0
+                curve = c
+                send(.curveGet(ch))
+                onOverlayChange()
+            }
+        case .cam7:
+            guard c.points.count < 16 else { toast("Courbe : 16 points au plus"); return true }
+            let i = c.selected < c.points.count - 1 ? c.selected : c.selected - 1
+            guard i >= 0 else { return true }
+            let x = ((c.points[i].x + c.points[i + 1].x) / 2).rounded()
+            guard x > c.points[i].x, x < c.points[i + 1].x else { toast("Courbe : pas de place ici"); return true }
+            c.points.insert(CurvePoint(x, CurveMath.value(c.points, at: x).rounded()), at: i + 1)
+            c.selected = i + 1
+            changeCurve(&c)
+        case .cam8:
+            guard c.selected > 0, c.selected < c.points.count - 1 else { toast("Courbe : les extrémités restent"); return true }
+            c.points.remove(at: c.selected)
+            c.selected -= 1
+            changeCurve(&c)
+        case .cam5, .cam6, .cam9:
+            break   // sans effet : évite d'attribuer une note par erreur
+        default:
+            if profile.binding(key)?.press?.action == .reset {
+                c.points = CurveMath.linear; c.selected = 0
+                changeCurve(&c)
+            } else {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func changeCurve(_ c: inout CurveEditor) {
+        c.edited.insert(c.channel)
+        curve = c
+        curveDirty = true
+        onOverlayChange()
+    }
+
+    /// Molette : hauteur du point (réglage), choix du point (navigation), position (défilement).
+    private func curveWheel(_ steps: Int) {
+        guard var c = curve, !c.loading else { return }
+        let fine = panel.fine ? 0.25 : 1.0
+        let i = c.selected
+        switch wheelRole {
+        case .adjust:
+            c.points[i].y = Swift.max(0, Swift.min(255, c.points[i].y + Double(steps) * fine))
+            changeCurve(&c)
+        case .scroll:
+            let lo = i > 0 ? c.points[i - 1].x + 1 : 0
+            let hi = i < c.points.count - 1 ? c.points[i + 1].x - 1 : 255
+            c.points[i].x = Swift.max(lo, Swift.min(hi, c.points[i].x + Double(steps) * fine))
+            changeCurve(&c)
+        case .navigate:
+            curveAccumulator += steps
+            let rows = curveAccumulator / stepsPerMenuRow
+            curveAccumulator -= rows * stepsPerMenuRow
+            if rows != 0 {
+                c.selected = Swift.max(0, Swift.min(c.points.count - 1, i + rows))
+                curve = c
+                onOverlayChange()
+            }
         }
     }
 

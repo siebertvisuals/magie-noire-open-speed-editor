@@ -197,7 +197,7 @@ public extension Config {
                 "SHTL": b("wheel:adjust"),
                 "JOG": b("wheel:navigate"),
                 "SCRL": b("wheel:scroll"),
-                "TRANS DUR": b("profile:next"),
+                "TRANS DUR": b("curve"),
                 "LIVE O/WR": b("wheelhold:navigate"),
                 "SNAP": b("group:Étalonnage"),
                 "SPLIT": b("group:Courbe"),

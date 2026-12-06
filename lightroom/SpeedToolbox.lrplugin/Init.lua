@@ -14,6 +14,8 @@
 --   reset <param>            → value <param> <v>
 --   do <action> [arg]       → done <action>   (voir doAction)
 --   presets                  → presets\t<nom>\t<nom>…   (fige les réglages d'origine)
+--   curve-get <canal>        → curve <canal> x,y;x,y…   (canal : rgb, red, green, blue)
+--   curve-set <canal> x,y;…  applique la courbe (applyDevelopSettings)
 --   preset-preview <n>       aperçu du préréglage n (0 = origine)
 --   preset-apply <n>         applique le préréglage n (sans aperçu)
 --   preset-commit / preset-cancel
@@ -143,6 +145,67 @@ local function cropRatio(arg)
     setv('CropTop', top) setv('CropBottom', top + nh)
   end)
   if not ok then send('error crop-ratio ' .. tostring(err)) end
+end
+
+-- Courbe des tonalités : lecture et écriture par canal (rgb, red, green, blue).
+-- Les points sont envoyés « x,y;x,y » (0 à 255). L'écriture passe par
+-- applyDevelopSettings ; le dernier envoi gagne pendant qu'une écriture est en cours.
+local curveKeys = { rgb = 'ToneCurvePV2012', red = 'ToneCurvePV2012Red', green = 'ToneCurvePV2012Green', blue = 'ToneCurvePV2012Blue' }
+local curveWanted = nil
+local curveWorker = false
+
+local function curveGet(channel)
+  local key = curveKeys[channel]
+  if not key then send('error bad-channel ' .. tostring(channel)) return end
+  if not inDevelop() then return end
+  LrTasks.startAsyncTask(function()
+    local ok, err = LrTasks.pcall(function()
+      local photo = LrApplication.activeCatalog():getTargetPhoto()
+      if not photo then error('no-photo') end
+      local flat = photo:getDevelopSettings()[key]
+      local parts = {}
+      if type(flat) == 'table' and #flat >= 4 then
+        for i = 1, #flat - 1, 2 do parts[#parts + 1] = string.format('%g,%g', flat[i], flat[i + 1]) end
+      else
+        parts = { '0,0', '255,255' }
+      end
+      send('curve ' .. channel .. ' ' .. table.concat(parts, ';'))
+    end)
+    if not ok then send('error curve-get ' .. tostring(err)) end
+  end)
+end
+
+local function curveSet(channel, text)
+  local key = curveKeys[channel]
+  if not key then send('error bad-channel ' .. tostring(channel)) return end
+  local flat = {}
+  for x, y in string.gmatch(tostring(text), '([%d%.%-]+),([%d%.%-]+)') do
+    flat[#flat + 1] = tonumber(x)
+    flat[#flat + 1] = tonumber(y)
+  end
+  if #flat < 4 then send('error bad-curve') return end
+  curveWanted = { key = key, flat = flat }
+  if curveWorker then return end
+  curveWorker = true
+  LrTasks.startAsyncTask(function()
+    local catalog = LrApplication.activeCatalog()
+    while curveWanted ~= nil do
+      local want = curveWanted
+      curveWanted = nil
+      local ok, err = LrTasks.pcall(function()
+        local photo = catalog:getTargetPhoto()
+        if not photo then error('no-photo') end
+        catalog:withWriteAccessDo('Speed Toolbox : courbe', function()
+          local settings = {}
+          settings[want.key] = want.flat
+          settings.ToneCurveName2012 = 'Custom'
+          photo:applyDevelopSettings(settings)
+        end)
+      end)
+      if not ok then send('error curve-set ' .. tostring(err)) end
+    end
+    curveWorker = false
+  end)
 end
 
 local function doAction(action, arg)
@@ -309,6 +372,10 @@ local function handle(line)
     pushValue(a)
   elseif cmd == 'do' then
     doAction(a, b)
+  elseif cmd == 'curve-get' then
+    curveGet(a)
+  elseif cmd == 'curve-set' then
+    curveSet(a, b)
   elseif cmd == 'presets' then
     beginPresets()
   elseif cmd == 'preset-preview' then

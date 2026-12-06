@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var menuPanel: OverlayPanel<QuickMenuView>!
     var keyMapPanel: OverlayPanel<KeyMapView>!
     var presetPanel: OverlayPanel<PresetBrowserView>!
+    var curvePanel: OverlayPanel<CurveView>!
     var toastPanel: OverlayPanel<ToastView>!
     let toastModel = ToastModel()
     let hoverMap = HoverMap()
@@ -57,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menuPanel = OverlayPanel(QuickMenuView(engine: engine))
         keyMapPanel = OverlayPanel(KeyMapView(engine: engine))
         presetPanel = OverlayPanel(PresetBrowserView(engine: engine, hover: presetHover))
+        curvePanel = OverlayPanel(CurveView(engine: engine))
         toastPanel = OverlayPanel(ToastView(model: toastModel))
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
@@ -400,6 +402,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 if presetPanel.isShown { presetPanel.relayout() } else { presetPanel.show(.nearMouse) }
             } else {
                 presetPanel.hide()
+            }
+            if engine.curve != nil {
+                if curvePanel.isShown { curvePanel.relayout() } else { curvePanel.show(.nearMouse) }
+            } else {
+                curvePanel.hide()
             }
             if engine.keyMapVisible {
                 if !keyMapPanel.isShown { keyMapPanel.show(.center) }

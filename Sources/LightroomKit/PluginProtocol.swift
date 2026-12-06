@@ -8,6 +8,25 @@ public enum PluginPorts {
     public static let events: UInt16 = 58762
 }
 
+/// Point d'une courbe des tonalités, de 0 à 255 sur les deux axes.
+public struct CurvePoint: Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public init(_ x: Double, _ y: Double) { self.x = x; self.y = y }
+
+    /// « 0,0;128,140;255,255 » (sans espace : une seule étiquette dans la ligne).
+    public static func encode(_ pts: [CurvePoint]) -> String {
+        pts.map { "\(format($0.x)),\(format($0.y))" }.joined(separator: ";")
+    }
+
+    public static func decode(_ text: String) -> [CurvePoint] {
+        text.split(separator: ";").compactMap { pair in
+            let v = pair.split(separator: ",").compactMap { Double($0) }
+            return v.count == 2 ? CurvePoint(v[0], v[1]) : nil
+        }
+    }
+}
+
 /// Une commande pour le plugin.
 public enum PluginCommand: Equatable, Sendable {
     case hello
@@ -26,6 +45,10 @@ public enum PluginCommand: Equatable, Sendable {
     /// Applique le n-ième préréglage de la liste (sans aperçu préalable).
     case presetApply(Int)
     case presetCancel
+    /// Lit la courbe d'un canal : « rgb », « red », « green » ou « blue ».
+    case curveGet(String)
+    /// Applique la courbe d'un canal (le dernier envoi gagne côté plugin).
+    case curveSet(String, [CurvePoint])
 
     public var line: String {
         switch self {
@@ -41,6 +64,8 @@ public enum PluginCommand: Equatable, Sendable {
         case .presetCommit: "preset-commit"
         case .presetApply(let n): "preset-apply \(n)"
         case .presetCancel: "preset-cancel"
+        case .curveGet(let c): "curve-get \(c)"
+        case .curveSet(let c, let p): "curve-set \(c) \(CurvePoint.encode(p))"
         }
     }
 }
@@ -53,6 +78,8 @@ public enum PluginMessage: Equatable, Sendable {
     case error(String)
     /// Noms des préréglages, séparés par des tabulations dans la ligne.
     case presets([String])
+    /// Courbe d'un canal telle que lue dans Lightroom.
+    case curve(String, [CurvePoint])
     case unknown(String)
 
     public init(line raw: String) {
@@ -69,6 +96,8 @@ public enum PluginMessage: Equatable, Sendable {
             self = .module(parts[1])
         case "value" where parts.count == 3:
             if let v = Double(parts[2]) { self = .value(parts[1], v) } else { self = .unknown(line) }
+        case "curve" where parts.count == 3:
+            self = .curve(parts[1], CurvePoint.decode(parts[2]))
         case "error":
             self = .error(String(line.dropFirst("error".count)).trimmingCharacters(in: .whitespaces))
         default:

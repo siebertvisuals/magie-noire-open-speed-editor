@@ -189,6 +189,8 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     var c = Config.defaults
     var second = c.profiles[0]
     second.name = "Lightroom · tri"
+    c.profiles[0].keys["TRANS DUR"] = KeyBinding(press: ActionSpec("profile:next"))
+    second.keys["TRANS DUR"] = KeyBinding(press: ActionSpec("profile:next"))
     c.profiles.insert(second, at: 1)
     let e = Engine(config: c)
     var toasts: [String] = []
@@ -434,4 +436,57 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(e.panel.groups.map(\.label).suffix(3) == ["Teinte", "Saturation", "Luminance"])
     #expect(e.panel.groups.last?.params.count == 8)
     #expect(ActionSpec("lr:crop-ratio 4:5")?.action.label == "Recadrer en 4 × 5")
+}
+
+
+// MARK: Courbe des tonalités
+
+@Test func curveEditorMovesSelectsAddsAndCancels() {
+    let (e, o) = lightroom()
+    tap(e, .transitionDuration, at: 0)
+    #expect(e.curve?.loading == true)
+    #expect(o.sent == [.curveGet("rgb")])
+    e.receive(.curve("rgb", [CurvePoint(0, 0), CurvePoint(255, 255)]))
+    #expect(e.curve?.loading == false)
+
+    // Ajouter un point au milieu : il devient le point choisi.
+    tap(e, .cam7, at: 1)
+    #expect(e.curve?.points.count == 3)
+    #expect(e.curve?.selected == 1)
+    #expect(e.curve?.points[1].x == 128)
+
+    // SHTL = hauteur du point.
+    e.wheel(10)
+    #expect(e.curve?.points[1].y == 138)
+    o.sent.removeAll()
+    e.tick(at: 10)
+    #expect(o.sent.last == .curveSet("rgb", e.curve!.points))
+
+    // ESC rétablit la courbe d'origine et ferme.
+    o.sent.removeAll()
+    tap(e, .escape, at: 11)
+    #expect(e.curve == nil)
+    #expect(o.sent == [.curveSet("rgb", [CurvePoint(0, 0), CurvePoint(255, 255)])])
+}
+
+@Test func curveKeysDoNotRateWhileOpenAndEndpointsStay() {
+    let (e, o) = lightroom()
+    tap(e, .transitionDuration, at: 0)
+    e.receive(.curve("rgb", [CurvePoint(0, 0), CurvePoint(255, 255)]))
+    o.sent.removeAll()
+    tap(e, .cam5, at: 1)             // pas de note pendant la courbe
+    tap(e, .cam8, at: 2)             // on ne retire pas une extrémité
+    #expect(e.curve?.points.count == 2)
+    #expect(o.sent.isEmpty)
+    tap(e, .cam2, at: 3)             // canal rouge
+    #expect(o.sent == [.curveGet("red")])
+    tap(e, .transitionDuration, at: 4)
+    #expect(e.curve == nil)
+}
+
+@Test func curveMessagesRoundTrip() {
+    #expect(PluginMessage(line: "curve rgb 0,0;64,50;255,255") == .curve("rgb", [CurvePoint(0, 0), CurvePoint(64, 50), CurvePoint(255, 255)]))
+    #expect(PluginCommand.curveSet("red", [CurvePoint(0, 0), CurvePoint(128.5, 140)]).line == "curve-set red 0,0;128.5,140")
+    let mid = CurveMath.value([CurvePoint(0, 0), CurvePoint(255, 255)], at: 128)
+    #expect(abs(mid - 128) < 0.5)
 }
