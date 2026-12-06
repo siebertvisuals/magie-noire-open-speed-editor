@@ -17,7 +17,7 @@ func log(_ s: String) { print(String(format: "[%7.2f] ", Date().timeIntervalSinc
 
 let resolveBundleID = "com.blackmagic-design.DaVinciResolve"
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let transport = IOKitSpeedEditorTransport()
     lazy var session = SpeedEditorSession(transport: transport)
     let link = LightroomLink()
@@ -40,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var keyMapPanel: OverlayPanel<KeyMapView>!
     var toastPanel: OverlayPanel<ToastView>!
     let toastModel = ToastModel()
+    var settingsWindow: NSWindow?
+    lazy var settingsModel = SettingsModel(config: engine.config)
 
     var hideDelay: TimeInterval { engine.config.hideDelay }
 
@@ -184,6 +186,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func reloadConfig() {
         loadConfig()
         showToast(configProblems.isEmpty ? "Configuration rechargée" : "Configuration : \(configProblems.count) problème(s), voir le terminal")
+    }
+
+    @objc func openSettings() {
+        settingsModel.load(engine.config)
+        settingsModel.onSave = { [weak self] config in
+            guard let self else { return }
+            do {
+                try config.save(to: Self.configURL)
+                loadConfig()
+                settingsModel.load(engine.config)
+                showToast(configProblems.isEmpty ? "Réglages enregistrés" : "Réglages enregistrés : \(configProblems.count) problème(s)")
+            } catch {
+                showToast("Enregistrement impossible : \(error.localizedDescription)")
+            }
+        }
+        engine.onSuspendedKey = { [weak self] key in
+            DispatchQueue.main.async { self?.settingsModel.selectedKey = key }
+        }
+        if settingsWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 940, height: 700),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            w.title = "Speed Toolbox : réglages"
+            w.contentView = NSHostingView(rootView: SettingsView(model: settingsModel))
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.center()
+            settingsWindow = w
+        }
+        engine.suspended = true
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        engine.suspended = false
     }
 
     @objc func openConfig() {
@@ -376,7 +413,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !configProblems.isEmpty { info("Configuration : \(configProblems.count) problème(s)") }
         menu.addItem(.separator())
         info("Tenir FULL VIEW : carte des touches")
-        command("Ouvrir la configuration", #selector(openConfig))
+        command("Réglages…", #selector(openSettings), ",")
+        command("Ouvrir le fichier de configuration", #selector(openConfig))
         command("Recharger la configuration", #selector(reloadConfig), "r")
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quitter Speed Toolbox", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))

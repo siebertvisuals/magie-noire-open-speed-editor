@@ -18,6 +18,10 @@ public struct Combo: Codable, Equatable, Sendable {
     public var key: String
     public var action: ActionSpec
 
+    public init(held: String, key: String, action: ActionSpec) {
+        self.held = held; self.key = key; self.action = action
+    }
+
     enum CodingKeys: String, CodingKey { case held, key, action = "do" }
 }
 

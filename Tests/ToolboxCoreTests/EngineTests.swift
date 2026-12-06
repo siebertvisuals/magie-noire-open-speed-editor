@@ -262,3 +262,17 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     try JSONSerialization.data(withJSONObject: json).write(to: url)
     #expect(try Config.load(from: url).macros.isEmpty)
 }
+
+@Test func suspendedEngineOnlyReportsKeys() {
+    let (e, o) = lightroom()
+    var seen: [Key] = []
+    e.onSuspendedKey = { seen.append($0) }
+    e.suspended = true
+    tap(e, .cam3, at: 0)
+    e.wheel(5)
+    #expect(seen == [.cam3])
+    #expect(o.sent.isEmpty && o.scroll == 0)
+    e.suspended = false
+    tap(e, .cam3, at: 1)
+    #expect(o.sent == [.action("rating 3")])
+}

@@ -28,6 +28,12 @@ public final class Engine {
     public private(set) var menu: QuickMenu?
     public private(set) var keyMapVisible = false
     public private(set) var panelPinned = false
+    /// Suspendu (fenêtre de réglages ouverte) : l'appareil ne déclenche rien et
+    /// chaque touche enfoncée est signalée à `onSuspendedKey`.
+    public var suspended = false {
+        didSet { if suspended && !oldValue { releaseAll(); cancelMacro() } }
+    }
+    @ObservationIgnored public var onSuspendedKey: (Key) -> Void = { _ in }
 
     // Sorties, branchées par l'app.
     @ObservationIgnored public var send: (PluginCommand) -> Void = { _ in } {
@@ -131,6 +137,7 @@ public final class Engine {
     // MARK: Appareil
 
     public func keyDown(_ key: Key, at t: TimeInterval) {
+        if suspended { onSuspendedKey(key); return }
         defer { if !down.contains(key) { down.append(key) } }
 
         if let m = menu {
@@ -169,6 +176,7 @@ public final class Engine {
     }
 
     public func keyUp(_ key: Key, at t: TimeInterval) {
+        if suspended { return }
         down.removeAll { $0 == key }
         if consumed.remove(key) != nil {
             _ = detector.up(key, at: t)
@@ -182,11 +190,12 @@ public final class Engine {
     }
 
     public func tick(at t: TimeInterval) {
+        if suspended { return }
         handle(detector.tick(at: t))
     }
 
     public func wheel(_ steps: Int) {
-        guard steps != 0 else { return }
+        guard steps != 0, !suspended else { return }
         if var m = menu {
             menuAccumulator += steps
             let rows = menuAccumulator / stepsPerMenuRow
