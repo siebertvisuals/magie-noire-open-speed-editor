@@ -1,0 +1,374 @@
+// speed-toolbox : l'app (jalons M2 et M3).
+//
+// Icône dans la barre de menus, Panneau flottant, Menu rapide, Carte des
+// touches et notifications, au-dessus des apps même en plein écran, sans leur
+// prendre le focus. Le comportement des touches vient du profil actif
+// (~/Library/Application Support/SpeedToolbox/config.json).
+
+import AppKit
+import SwiftUI
+import LightroomKit
+import SpeedEditorKit
+import ToolboxCore
+
+setvbuf(stdout, nil, _IOLBF, 0)
+let start = Date()
+func log(_ s: String) { print(String(format: "[%7.2f] ", Date().timeIntervalSince(start)) + s) }
+
+let resolveBundleID = "com.blackmagic-design.DaVinciResolve"
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let transport = IOKitSpeedEditorTransport()
+    lazy var session = SpeedEditorSession(transport: transport)
+    let link = LightroomLink()
+    let engine = Engine()
+    let poster = InputPoster()
+    var stepper = WheelStepper(stepsPerTurn: 64)
+    var skipFirstJog = true
+    var reauthTimer: Timer?
+    var hideTimer: Timer?
+    var toastTimer: Timer?
+    var pausedForResolve = false
+
+    var deviceText = "Speed Editor : non connecté"
+    var battery: (charging: Bool, level: Int)?
+    var configProblems: [String] = []
+
+    var statusItem: NSStatusItem!
+    var panel: OverlayPanel<PanelView>!
+    var menuPanel: OverlayPanel<QuickMenuView>!
+    var keyMapPanel: OverlayPanel<KeyMapView>!
+    var toastPanel: OverlayPanel<ToastView>!
+    let toastModel = ToastModel()
+
+    var hideDelay: TimeInterval { engine.config.hideDelay }
+
+    static let configURL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/SpeedToolbox/config.json")
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        panel = OverlayPanel(PanelView(c: engine.panel))
+        menuPanel = OverlayPanel(QuickMenuView(engine: engine))
+        keyMapPanel = OverlayPanel(KeyMapView(engine: engine))
+        toastPanel = OverlayPanel(ToastView(model: toastModel))
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+
+        loadConfig()
+
+        engine.send = { [weak self] cmd in _ = self?.link.send(cmd) }
+        engine.postShortcut = { [weak self] s in self?.poster.post(s) }
+        engine.postScroll = { [weak self] n in self?.poster.scroll(n) }
+        engine.toast = { [weak self] t in self?.showToast(t) }
+        engine.onPanelActivity = { [weak self] in self?.panelActivity() }
+        engine.onOverlayChange = { [weak self] in self?.overlaysChanged() }
+        poster.onMissingPermission = { [weak self] in
+            self?.showToast("Autorisez l'accessibilité pour les raccourcis (Réglages Système)")
+        }
+
+        link.onConnectionChange = { [weak self] up in
+            log(up ? "Lightroom : plugin connecté." : "Lightroom : en attente du plugin.")
+            self?.engine.panel.connectionChanged(up)
+            self?.refreshMenu()
+        }
+        link.onMessage = { [weak self] msg in
+            guard let self else { return }
+            switch msg {
+            case .error(let e): log("Lightroom : erreur \(e)")
+            case .module(let m): log("Lightroom : module \(m)")
+            default: break
+            }
+            engine.panel.receive(msg)
+            if case .module = msg { refreshMenu(); panel.relayout() }
+        }
+
+        session.onEvent = { [weak self] e in self?.handle(e) }
+        transport.onConnect = { [weak self] t in
+            self?.authAttempts = 0
+            self?.deviceText = "Speed Editor : connecté (\(t.transportName ?? "?"))"
+            log("Speed Editor connecté via \(t.transportName ?? "?").")
+            self?.authenticate()
+            self?.refreshMenu()
+        }
+        transport.onDisconnect = { [weak self] _ in
+            guard let self else { return }
+            reauthTimer?.invalidate()
+            session.forgetHeldKeys()
+            deviceText = "Speed Editor : non connecté"
+            battery = nil
+            log("Speed Editor déconnecté.")
+            refreshMenu()
+        }
+
+        // Toutes les 16 ms : crans de molette groupés, appuis longs et doubles.
+        Timer.scheduledTimer(withTimeInterval: 0.016, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            engine.tick(at: ProcessInfo.processInfo.systemUptime)
+            engine.panel.flush()
+        }
+
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.frontAppChanged(app?.bundleIdentifier)
+        }
+        ws.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if app?.bundleIdentifier == resolveBundleID { self?.resolveChanged(running: true) }
+        }
+        ws.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if app?.bundleIdentifier == resolveBundleID { self?.resolveChanged(running: false) }
+        }
+
+        frontAppChanged(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        let resolveRuns = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == resolveBundleID }
+        if resolveRuns && engine.config.pauseWhenResolveRuns {
+            resolveChanged(running: true)
+        } else {
+            _ = transport.start(on: .main)
+        }
+        link.start()
+        if !poster.trusted { log("Raccourcis et défilement : autorisation « Accessibilité » requise.") }
+        log("Speed Toolbox lancé. Profil : \(engine.profile.name). Tenir FULL VIEW = carte des touches.")
+    }
+
+    func applicationWillTerminate(_ note: Notification) {
+        try? session.setLEDs([])
+        try? session.setJogLEDs([])
+    }
+
+    // MARK: Configuration
+
+    func loadConfig() {
+        let url = Self.configURL
+        var config = Config.defaults
+        if FileManager.default.fileExists(atPath: url.path) {
+            do {
+                config = try Config.load(from: url)
+                log("Configuration lue : \(url.path)")
+            } catch {
+                log("Configuration illisible, réglages par défaut utilisés : \(error)")
+                showToast("Configuration illisible : réglages par défaut")
+            }
+        } else {
+            do {
+                try Config.defaults.save(to: url)
+                log("Configuration par défaut écrite : \(url.path)")
+            } catch {
+                log("Impossible d'écrire la configuration : \(error)")
+            }
+        }
+        configProblems = config.problems()
+        for p in configProblems { log("Configuration : \(p)") }
+        engine.apply(config)
+        refreshMenu()
+    }
+
+    @objc func reloadConfig() {
+        loadConfig()
+        showToast(configProblems.isEmpty ? "Configuration rechargée" : "Configuration : \(configProblems.count) problème(s), voir le terminal")
+    }
+
+    @objc func openConfig() {
+        NSWorkspace.shared.open(Self.configURL)
+    }
+
+    @objc func askAccessibility() {
+        poster.requestPermission()
+    }
+
+    // MARK: Apps
+
+    func frontAppChanged(_ id: String?) {
+        guard id != Bundle.main.bundleIdentifier else { return }
+        engine.frontAppChanged(id)
+        if !engine.profile.panel { panel.hide() }
+        updateJogLEDs()
+        refreshMenu()
+    }
+
+    /// DaVinci Resolve veut l'appareil pour lui : on le lui laisse.
+    func resolveChanged(running: Bool) {
+        guard engine.config.pauseWhenResolveRuns else { return }
+        if running && !pausedForResolve {
+            pausedForResolve = true
+            reauthTimer?.invalidate()
+            transport.stop()
+            session.forgetHeldKeys()
+            deviceText = "Speed Editor : laissé à DaVinci Resolve"
+            log("DaVinci Resolve est ouvert : Speed Toolbox libère l'appareil.")
+            showToast("Speed Editor laissé à DaVinci Resolve")
+        } else if !running && pausedForResolve {
+            pausedForResolve = false
+            deviceText = "Speed Editor : non connecté"
+            log("DaVinci Resolve fermé : Speed Toolbox reprend l'appareil.")
+            _ = transport.start(on: .main)
+        }
+        refreshMenu()
+    }
+
+    // MARK: Appareil
+
+    var authAttempts = 0
+
+    func authenticate() {
+        do {
+            let timeout = try session.authenticate()
+            try session.setJogMode(.relative)
+            try session.setLEDs([])
+            updateJogLEDs()
+            skipFirstJog = true
+            stepper.reset()
+            log("Speed Editor prêt.")
+            authAttempts = 0
+            reauthTimer?.invalidate()
+            reauthTimer = Timer.scheduledTimer(withTimeInterval: max(30, timeout * 0.8), repeats: false) { [weak self] _ in
+                self?.authenticate()
+            }
+        } catch {
+            // En Bluetooth, la première tentative échoue parfois juste après la connexion.
+            authAttempts += 1
+            log("Speed Editor : échec de l'authentification (essai \(authAttempts)) : \(error)")
+            reauthTimer?.invalidate()
+            if authAttempts < 4 && transport.isConnected {
+                reauthTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+                    self?.authenticate()
+                }
+            }
+        }
+    }
+
+    func handle(_ event: SpeedEditorEvent) {
+        let now = ProcessInfo.processInfo.systemUptime
+        switch event {
+        case .jog(_, let v):
+            if skipFirstJog { skipFirstJog = false; return }
+            engine.wheel(stepper.feed(v))
+        case .keyDown(let code):
+            guard let k = Key(rawValue: code) else { return }
+            stepper.reset()
+            engine.keyDown(k, at: now)
+        case .keyUp(let code):
+            guard let k = Key(rawValue: code) else { return }
+            engine.keyUp(k, at: now)
+        case .battery(let charging, let level):
+            battery = (charging, level)
+            refreshMenu()
+        case .unknownReport:
+            break
+        }
+    }
+
+    var shownRole: WheelRole?
+
+    func updateJogLEDs() {
+        let role = engine.wheelRole
+        guard transport.isConnected else { return }
+        let leds: JogLEDs = switch role {
+        case .adjust: .shuttle
+        case .navigate: .jog
+        case .scroll: .scroll
+        }
+        try? session.setJogLEDs(leds)
+        shownRole = role
+    }
+
+    // MARK: Affichages
+
+    func panelActivity() {
+        DispatchQueue.main.async { [self] in
+            if panel.isShown { panel.relayout() } else { panel.show(.nearMouse) }
+            armHideTimer()
+        }
+    }
+
+    func armHideTimer() {
+        hideTimer?.invalidate()
+        hideTimer = Timer.scheduledTimer(withTimeInterval: hideDelay, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            if engine.panel.isChoosing { armHideTimer(); return }
+            if engine.panelPinned && engine.profile.panel { return }
+            panel.hide(animated: true)
+        }
+    }
+
+    func overlaysChanged() {
+        DispatchQueue.main.async { [self] in
+            if engine.menu != nil {
+                if menuPanel.isShown { menuPanel.relayout() } else { menuPanel.show(.nearMouse) }
+            } else {
+                menuPanel.hide()
+            }
+            if engine.keyMapVisible {
+                if !keyMapPanel.isShown { keyMapPanel.show(.center) }
+            } else {
+                keyMapPanel.hide()
+            }
+            if engine.panelPinned && engine.profile.panel {
+                if !panel.isShown { panel.show(.nearMouse) }
+            } else if panel.isShown {
+                armHideTimer()
+            }
+            if engine.wheelRole != shownRole { updateJogLEDs(); refreshMenu() }
+        }
+    }
+
+    func showToast(_ text: String) {
+        log("→ \(text)")
+        toastModel.text = text
+        DispatchQueue.main.async { [self] in
+            toastPanel.show(.topCenter)
+            toastTimer?.invalidate()
+            toastTimer = Timer.scheduledTimer(withTimeInterval: 1.4, repeats: false) { [weak self] _ in
+                self?.toastPanel.hide(animated: true)
+            }
+        }
+    }
+
+    // MARK: Barre de menus
+
+    func refreshMenu() {
+        guard let statusItem else { return }
+        let batteryText = battery.map { "\($0.level) %\($0.charging ? " ⚡︎" : "")" }
+        if let button = statusItem.button {
+            button.image = NSImage(systemSymbolName: "dial.medium", accessibilityDescription: "Speed Toolbox")
+            button.imagePosition = .imageLeading
+            button.title = batteryText.map { " \($0)" } ?? ""
+            button.appearsDisabled = !transport.isConnected
+        }
+
+        let menu = NSMenu()
+        func info(_ s: String) {
+            let item = NSMenuItem(title: s, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        func command(_ title: String, _ action: Selector, _ key: String = "") {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.target = self
+            menu.addItem(item)
+        }
+        info(deviceText)
+        if let b = battery { info("Batterie : \(b.level) %\(b.charging ? " (en charge)" : "")") }
+        info(engine.panel.connected ? "Lightroom : plugin connecté" : "Lightroom : en attente du plugin")
+        if engine.panel.connected { info("Module : \(moduleName(engine.panel.module))") }
+        menu.addItem(.separator())
+        info("Profil : \(engine.profile.name)")
+        info(engine.wheelRole.label)
+        if !poster.trusted { command("Autoriser les raccourcis (Accessibilité)…", #selector(askAccessibility)) }
+        if !configProblems.isEmpty { info("Configuration : \(configProblems.count) problème(s)") }
+        menu.addItem(.separator())
+        info("Tenir FULL VIEW : carte des touches")
+        command("Ouvrir la configuration", #selector(openConfig))
+        command("Recharger la configuration", #selector(reloadConfig), "r")
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quitter Speed Toolbox", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        statusItem.menu = menu
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

@@ -1,0 +1,194 @@
+import Foundation
+
+/// Rôle de la molette (LED SHTL / JOG / SCRL).
+public enum WheelRole: String, Codable, Sendable, CaseIterable {
+    case adjust, navigate, scroll
+
+    public var label: String {
+        switch self {
+        case .adjust: "Molette : réglage"
+        case .navigate: "Molette : navigation"
+        case .scroll: "Molette : défilement"
+        }
+    }
+}
+
+/// Raccourci clavier décrit par ses caractères : « ⇧⌘C », « ⌘Z », « ← », « F », « esc ».
+/// La touche est retrouvée dans la disposition clavier active (AZERTY compris).
+public struct Shortcut: Equatable, Sendable {
+    public var command = false, shift = false, option = false, control = false
+    /// Un caractère (« c », « \\ ») ou une touche nommée (« ← », « esc », « space », « f1 »…).
+    public var key: String
+
+    public init?(_ text: String) {
+        var rest = Substring(text.trimmingCharacters(in: .whitespaces))
+        while let c = rest.first, "⌘⇧⌥⌃".contains(c) {
+            switch c {
+            case "⌘": command = true
+            case "⇧": shift = true
+            case "⌥": option = true
+            default: control = true
+            }
+            rest = rest.dropFirst()
+        }
+        guard !rest.isEmpty else { return nil }
+        key = rest.count == 1 ? rest.lowercased() : rest.lowercased()
+    }
+
+    public var display: String {
+        (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "")
+            + (key.count == 1 ? key.uppercased() : key)
+    }
+}
+
+/// Ce que fait une touche. S'écrit en texte dans la configuration :
+///
+///     lr:rating 3          commande du plugin Lightroom (voir Init.lua, « do »)
+///     key:⇧⌘C              raccourci clavier
+///     reset / origin       réinitialiser le curseur / revenir à la valeur d'avant
+///     escape               fermer un menu, annuler un choix, sinon « origin »
+///     group:Lumière        (tenir) choisir un curseur du groupe
+///     fine                 (tenir) réglage précis
+///     keymap               (tenir) Carte des touches
+///     wheel:navigate       rôle de la molette (appui)
+///     wheelhold:navigate   (tenir) rôle de la molette le temps de l'appui
+///     menu:lightroom       Menu rapide
+///     profile:next         profil suivant pour cette app
+///     panel                épingler / libérer le Panneau flottant
+///     none                 rien (touche réservée aux combinaisons)
+///
+/// Un libellé peut suivre après « | » : `key:⌘Z | Annuler`.
+public enum Action: Equatable, Sendable {
+    case lightroom(String)
+    case shortcut(Shortcut)
+    case reset, origin, escape
+    case group(String)
+    case fine, keyMap, panel, nextProfile, none
+    case wheel(WheelRole)
+    case wheelWhileHeld(WheelRole)
+    case menu(String)
+
+    public init?(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        func arg(_ prefix: String) -> String? {
+            t.hasPrefix(prefix) ? String(t.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces) : nil
+        }
+        if let a = arg("lr:"), !a.isEmpty { self = .lightroom(a) }
+        else if let a = arg("key:"), let s = Shortcut(a) { self = .shortcut(s) }
+        else if let a = arg("group:"), !a.isEmpty { self = .group(a) }
+        else if let a = arg("wheel:"), let r = WheelRole(rawValue: a) { self = .wheel(r) }
+        else if let a = arg("wheelhold:"), let r = WheelRole(rawValue: a) { self = .wheelWhileHeld(r) }
+        else if let a = arg("menu:"), !a.isEmpty { self = .menu(a) }
+        else {
+            switch t {
+            case "reset": self = .reset
+            case "origin": self = .origin
+            case "escape": self = .escape
+            case "fine": self = .fine
+            case "keymap": self = .keyMap
+            case "panel": self = .panel
+            case "profile:next": self = .nextProfile
+            case "none", "": self = .none
+            default: return nil
+            }
+        }
+    }
+
+    /// Actions qui agissent tant que la touche est tenue.
+    public var isHold: Bool {
+        switch self {
+        case .group, .fine, .keyMap, .wheelWhileHeld: true
+        default: false
+        }
+    }
+
+    /// Libellé par défaut, en français.
+    public var label: String {
+        switch self {
+        case .lightroom(let c): Self.lightroomLabel(c)
+        case .shortcut(let s): s.display
+        case .reset: "Réinitialiser le curseur"
+        case .origin: "Valeur d'avant le réglage"
+        case .escape: "Annuler / fermer"
+        case .group(let g): "\(g) · tenir"
+        case .fine: "Précis (tenir)"
+        case .keyMap: "Carte des touches (tenir)"
+        case .panel: "Panneau : épingler"
+        case .nextProfile: "Profil suivant"
+        case .none: ""
+        case .wheel(let r): r.label
+        case .wheelWhileHeld(let r): r.label + " (tenir)"
+        case .menu: "Menu rapide"
+        }
+    }
+
+    static func lightroomLabel(_ c: String) -> String {
+        let p = c.split(separator: " ").map(String.init)
+        let a = p.count > 1 ? p[1] : ""
+        switch p.first ?? "" {
+        case "rating": return a == "0" ? "Sans étoile" : (a == "1" ? "1 étoile" : "\(a) étoiles")
+        case "pick": return "Retenir"
+        case "reject": return "Rejeter"
+        case "unflag": return "Sans marquage"
+        case "label":
+            let names = ["red": "rouge", "yellow": "jaune", "green": "vert", "blue": "bleu", "purple": "violet", "none": "aucun"]
+            return "Libellé \(names[a] ?? a)"
+        case "next": return "Photo suivante"
+        case "previous": return "Photo précédente"
+        case "toggle-module": return "Biblio. / Dév."
+        case "module": return a == "develop" ? "Développement" : (a == "library" ? "Bibliothèque" : a)
+        case "autotone": return "Réglages auto"
+        case "tool":
+            return ["crop": "Recadrage", "masking": "Masques", "loupe": "Loupe", "dust": "Retouche", "redeye": "Yeux rouges"][a] ?? a
+        case "reset-all": return "Tout réinitialiser"
+        default: return c
+        }
+    }
+}
+
+/// Action et libellé tels qu'écrits dans la configuration.
+public struct ActionSpec: Equatable, Sendable, Codable {
+    public let action: Action
+    public let label: String
+
+    public init?(_ text: String) {
+        let parts = text.split(separator: "|", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let a = Action(parts.first ?? "") else { return nil }
+        action = a
+        label = parts.count > 1 && !parts[1].isEmpty ? parts[1] : a.label
+    }
+
+    public init(from decoder: Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        guard let spec = ActionSpec(s) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Action inconnue : \(s)"))
+        }
+        self = spec
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(text)
+    }
+
+    /// Forme texte (pour réécrire la configuration).
+    public var text: String {
+        let base: String = switch action {
+        case .lightroom(let c): "lr:\(c)"
+        case .shortcut(let s): "key:\(s.display)"
+        case .reset: "reset"
+        case .origin: "origin"
+        case .escape: "escape"
+        case .group(let g): "group:\(g)"
+        case .fine: "fine"
+        case .keyMap: "keymap"
+        case .panel: "panel"
+        case .nextProfile: "profile:next"
+        case .none: "none"
+        case .wheel(let r): "wheel:\(r.rawValue)"
+        case .wheelWhileHeld(let r): "wheelhold:\(r.rawValue)"
+        case .menu(let m): "menu:\(m)"
+        }
+        return label == action.label ? base : "\(base) | \(label)"
+    }
+}

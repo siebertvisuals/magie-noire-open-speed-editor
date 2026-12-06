@@ -1,0 +1,354 @@
+import Foundation
+import Observation
+import LightroomKit
+import SpeedEditorKit
+
+/// Le cerveau de l'app : profil actif, types d'appui, combinaisons, rôles de
+/// la molette, Menu rapide, Carte des touches. Le Panneau flottant est délégué
+/// à `ToolboxController`. Aucun affichage ni matériel ici (testable).
+@Observable
+public final class Engine {
+    public struct MenuItem: Equatable, Sendable {
+        public let spec: ActionSpec?   // nil = séparateur
+        public var isSeparator: Bool { spec == nil }
+    }
+
+    public struct QuickMenu: Equatable, Sendable {
+        public let id: String
+        public let opener: Key
+        public let items: [MenuItem]
+        public var highlight: Int
+    }
+
+    public let panel: ToolboxController
+    public private(set) var config: Config
+    public private(set) var frontApp: String?
+    public private(set) var profileIndex: Int
+    public private(set) var baseWheel: WheelRole
+    public private(set) var menu: QuickMenu?
+    public private(set) var keyMapVisible = false
+    public private(set) var panelPinned = false
+
+    // Sorties, branchées par l'app.
+    @ObservationIgnored public var send: (PluginCommand) -> Void = { _ in } {
+        didSet { panel.send = send }
+    }
+    @ObservationIgnored public var postShortcut: (Shortcut) -> Void = { _ in }
+    @ObservationIgnored public var postScroll: (Int) -> Void = { _ in }
+    /// Message bref à l'écran (changement de profil, action lancée).
+    @ObservationIgnored public var toast: (String) -> Void = { _ in }
+    /// Le Panneau flottant doit s'afficher (geste dans un profil qui l'utilise).
+    @ObservationIgnored public var onPanelActivity: () -> Void = {}
+    /// Un overlay a changé (menu, carte, épinglage, rôle de la molette).
+    @ObservationIgnored public var onOverlayChange: () -> Void = {}
+
+    @ObservationIgnored private var detector: PressDetector
+    /// Touches tenues avec une action « tenir », et leur action.
+    @ObservationIgnored private var holding: [Key: Action] = [:]
+    /// Touches dont le relâchement ne doit rien faire (combinaison déjà jouée).
+    @ObservationIgnored private var consumed: Set<Key> = []
+    /// Touches enfoncées, dans l'ordre.
+    @ObservationIgnored private var down: [Key] = []
+    @ObservationIgnored private var menuAccumulator = 0
+    @ObservationIgnored private var navAccumulator = 0
+
+    public var stepsPerMenuRow = 4
+    public var stepsPerPhoto = 8
+
+    public init(config: Config = .defaults, panel: ToolboxController = ToolboxController()) {
+        self.config = config
+        self.panel = panel
+        self.detector = PressDetector(doubleDelay: config.doubleDelay, longDelay: config.longDelay)
+        let first = config.profiles.firstIndex { $0.apps.isEmpty } ?? 0
+        self.profileIndex = first
+        self.baseWheel = config.profiles.indices.contains(first) ? config.profiles[first].wheel : .scroll
+        panel.onActivity = { [weak self] in
+            guard let self, self.profile.panel else { return }
+            self.onPanelActivity()
+        }
+    }
+
+    public var profile: Profile { config.profiles[profileIndex] }
+
+    /// Rôle effectif : une touche tenue « wheel:… » l'emporte sur le rôle de base.
+    public var wheelRole: WheelRole {
+        for k in down.reversed() { if case .wheelWhileHeld(let r) = holding[k] { return r } }
+        return baseWheel
+    }
+
+    // MARK: Configuration et profils
+
+    public func apply(_ newConfig: Config) {
+        config = newConfig
+        detector = PressDetector(doubleDelay: newConfig.doubleDelay, longDelay: newConfig.longDelay)
+        releaseAll()
+        selectProfile(for: frontApp, announce: false, force: true)
+    }
+
+    /// Profils candidats pour une app : les siens, sinon les globaux.
+    public func candidates(for app: String?) -> [Int] {
+        let own = config.profiles.indices.filter { i in app.map { config.profiles[i].apps.contains($0) } ?? false }
+        return own.isEmpty ? config.profiles.indices.filter { config.profiles[$0].apps.isEmpty } : own
+    }
+
+    public func frontAppChanged(_ bundleID: String?) {
+        frontApp = bundleID
+        selectProfile(for: bundleID, announce: true, force: false)
+    }
+
+    private func selectProfile(for app: String?, announce: Bool, force: Bool) {
+        let c = candidates(for: app)
+        guard let first = c.first else { return }
+        if !force && c.contains(profileIndex) { return }
+        setProfile(first, announce: announce)
+    }
+
+    private func setProfile(_ i: Int, announce: Bool) {
+        guard config.profiles.indices.contains(i) else { return }
+        let changed = i != profileIndex
+        releaseAll()
+        profileIndex = i
+        baseWheel = config.profiles[i].wheel
+        if changed && announce { toast("Profil : \(config.profiles[i].name)") }
+        onOverlayChange()
+    }
+
+    private func releaseAll() {
+        for (k, a) in holding { endHold(a, key: k) }
+        holding = [:]; consumed = []; down = []
+        detector.reset()
+        menu = nil
+        keyMapVisible = false
+    }
+
+    // MARK: Appareil
+
+    public func keyDown(_ key: Key, at t: TimeInterval) {
+        defer { if !down.contains(key) { down.append(key) } }
+
+        if let m = menu {
+            if key == m.opener {
+                let spec = m.items[m.highlight].spec
+                menu = nil
+                consumed.insert(key)
+                onOverlayChange()
+                if let spec { run(spec, key: key) }
+                return
+            }
+            menu = nil
+            onOverlayChange()
+            if profile.binding(key)?.press?.action == .escape { consumed.insert(key); return }
+        }
+
+        // Combinaison : une touche déjà tenue + celle-ci.
+        for h in down.reversed() where h != key {
+            if let spec = profile.combo(held: h, key: key) {
+                detector.markUsed(h)
+                consumed.insert(key)
+                run(spec, key: key)
+                return
+            }
+        }
+
+        let binding = profile.binding(key)
+        if let a = binding?.press?.action, a.isHold {
+            holding[key] = a
+            beginHold(a, key: key)
+            return
+        }
+        guard let binding else { return }
+        let needs = PressDetector.Needs(double: binding.double != nil, long: binding.long != nil)
+        handle(detector.down(key, at: t, needs: needs))
+    }
+
+    public func keyUp(_ key: Key, at t: TimeInterval) {
+        down.removeAll { $0 == key }
+        if consumed.remove(key) != nil {
+            _ = detector.up(key, at: t)
+            return
+        }
+        if let a = holding.removeValue(forKey: key) {
+            endHold(a, key: key)
+            return
+        }
+        handle(detector.up(key, at: t))
+    }
+
+    public func tick(at t: TimeInterval) {
+        handle(detector.tick(at: t))
+    }
+
+    public func wheel(_ steps: Int) {
+        guard steps != 0 else { return }
+        if var m = menu {
+            menuAccumulator += steps
+            let rows = menuAccumulator / stepsPerMenuRow
+            menuAccumulator -= rows * stepsPerMenuRow
+            if rows != 0 {
+                m.highlight = moveHighlight(in: m.items, from: m.highlight, by: rows)
+                menu = m
+                onOverlayChange()
+            }
+            return
+        }
+        // Une touche tenue à appui simple/double/long a servi de modificateur.
+        for k in down where holding[k] == nil { detector.markUsed(k) }
+
+        if panel.isChoosing { panel.wheel(steps); return }
+        switch wheelRole {
+        case .adjust:
+            if profile.panel { panel.wheel(steps) } else { postScroll(steps) }
+        case .navigate:
+            navAccumulator += steps
+            let photos = navAccumulator / stepsPerPhoto
+            navAccumulator -= photos * stepsPerPhoto
+            for _ in 0..<abs(photos) { navigate(forward: photos > 0) }
+        case .scroll:
+            postScroll(steps)
+        }
+    }
+
+    // MARK: Actions
+
+    private func handle(_ gestures: [PressDetector.Gesture]) {
+        for g in gestures {
+            switch g {
+            case .tap(let k): if let s = profile.binding(k)?.press { run(s, key: k) }
+            case .double(let k): if let s = profile.binding(k)?.double { run(s, key: k) }
+            case .long(let k): if let s = profile.binding(k)?.long { run(s, key: k) }
+            }
+        }
+    }
+
+    private func beginHold(_ a: Action, key: Key) {
+        switch a {
+        case .group(let label):
+            if profile.panel, let g = panel.groupIndex(named: label) { panel.beginChoosing(g) }
+        case .fine:
+            panel.setFine(true)
+        case .keyMap:
+            keyMapVisible = true
+            onOverlayChange()
+        case .wheelWhileHeld:
+            onOverlayChange()
+        default:
+            break
+        }
+    }
+
+    private func endHold(_ a: Action, key: Key) {
+        switch a {
+        case .group(let label):
+            if let g = panel.groupIndex(named: label) { panel.endChoosing(g) }
+        case .fine:
+            panel.setFine(false)
+        case .keyMap:
+            keyMapVisible = false
+            onOverlayChange()
+        case .wheelWhileHeld:
+            onOverlayChange()
+        default:
+            break
+        }
+    }
+
+    public func run(_ spec: ActionSpec, key: Key? = nil) {
+        switch spec.action {
+        case .lightroom(let c):
+            send(.action(c))
+            if !profile.panel || !isSilentInPanel(c) { toast(spec.label) }
+        case .shortcut(let s):
+            postShortcut(s)
+        case .reset:
+            panel.resetActive()
+        case .origin:
+            panel.restoreOrigin()
+        case .escape:
+            if keyMapVisible { keyMapVisible = false; onOverlayChange() }
+            else if profile.panel { panel.escape() }
+        case .group(let label):
+            // Hors « tenir » (menu, combinaison) : ouvre et valide le dernier curseur.
+            if profile.panel, let g = panel.groupIndex(named: label) { panel.beginChoosing(g); panel.endChoosing(g) }
+        case .fine:
+            panel.setFine(!panel.fine)
+        case .keyMap:
+            keyMapVisible.toggle()
+            onOverlayChange()
+        case .panel:
+            panelPinned.toggle()
+            toast(panelPinned ? "Panneau épinglé" : "Panneau libéré")
+            if panelPinned && profile.panel { onPanelActivity() }
+            onOverlayChange()
+        case .nextProfile:
+            let c = candidates(for: frontApp)
+            if let i = c.firstIndex(of: profileIndex) {
+                setProfile(c[(i + 1) % c.count], announce: true)
+                if c.count == 1 { toast("Profil : \(profile.name) (le seul pour cette app)") }
+            }
+        case .wheel(let r):
+            baseWheel = r
+            onOverlayChange()
+        case .wheelWhileHeld(let r):
+            toast(r.label + " (tenir)")
+        case .menu(let id):
+            openMenu(id, opener: key)
+        case .none:
+            break
+        }
+    }
+
+    /// Le panneau montre déjà le résultat de ces commandes : pas de message.
+    private func isSilentInPanel(_ c: String) -> Bool { c.hasPrefix("next") || c.hasPrefix("previous") }
+
+    private func navigate(forward: Bool) {
+        if profile.panel {
+            send(.action(forward ? "next" : "previous"))
+        } else if let s = Shortcut(forward ? "→" : "←") {
+            postShortcut(s)
+        }
+    }
+
+    // MARK: Menu rapide
+
+    public func openMenu(_ id: String, opener: Key?) {
+        guard let lines = profile.menus[id], let opener else { toast("Menu « \(id) » introuvable"); return }
+        let items = lines.map { $0 == "-" ? MenuItem(spec: nil) : MenuItem(spec: ActionSpec($0)) }
+            .filter { $0.isSeparator || $0.spec != nil }
+        guard let first = items.firstIndex(where: { !$0.isSeparator }) else { return }
+        menuAccumulator = 0
+        menu = QuickMenu(id: id, opener: opener, items: items, highlight: first)
+        onOverlayChange()
+    }
+
+    public func closeMenu() {
+        menu = nil
+        onOverlayChange()
+    }
+
+    private func moveHighlight(in items: [MenuItem], from i: Int, by rows: Int) -> Int {
+        var at = i
+        var left = abs(rows)
+        let dir = rows > 0 ? 1 : -1
+        while left > 0 {
+            var j = at + dir
+            while items.indices.contains(j) && items[j].isSeparator { j += dir }
+            guard items.indices.contains(j) else { break }
+            at = j
+            left -= 1
+        }
+        return at
+    }
+
+    // MARK: Carte des touches
+
+    /// Libellés d'une touche dans le profil actif : appui, puis double / long / combinaisons.
+    public func describe(_ key: Key) -> (main: String, extra: String?) {
+        let b = profile.binding(key)
+        var extra: [String] = []
+        if let d = b?.double { extra.append("×2 \(d.label)") }
+        if let l = b?.long { extra.append("long \(l.label)") }
+        let asHeld = profile.combos.filter { $0.held == key.label }
+        if !asHeld.isEmpty { extra.append("+ \(asHeld.count) combinaison\(asHeld.count > 1 ? "s" : "")") }
+        return (b?.press?.label ?? "", extra.isEmpty ? nil : extra.joined(separator: " · "))
+    }
+}

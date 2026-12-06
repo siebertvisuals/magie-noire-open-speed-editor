@@ -1,0 +1,193 @@
+import Foundation
+import SpeedEditorKit
+
+/// Ce que fait une touche dans un profil.
+public struct KeyBinding: Codable, Equatable, Sendable {
+    public var press: ActionSpec?
+    public var double: ActionSpec?
+    public var long: ActionSpec?
+
+    public init(press: ActionSpec? = nil, double: ActionSpec? = nil, long: ActionSpec? = nil) {
+        self.press = press; self.double = double; self.long = long
+    }
+}
+
+/// Touche tenue + autre touche.
+public struct Combo: Codable, Equatable, Sendable {
+    public var held: String
+    public var key: String
+    public var action: ActionSpec
+
+    enum CodingKeys: String, CodingKey { case held, key, action = "do" }
+}
+
+public struct Profile: Codable, Equatable, Sendable {
+    public var name: String
+    /// Identifiants des apps (bundle ID). Vide = profil « Global ».
+    public var apps: [String]
+    /// Affiche le Panneau flottant (profils Lightroom).
+    public var panel: Bool
+    public var wheel: WheelRole
+    /// Touches, par leur nom imprimé : « CAM 1 », « TRIM IN »…
+    public var keys: [String: KeyBinding]
+    public var combos: [Combo]
+    /// Menus rapides : entrées « action | libellé », « - » pour un séparateur.
+    public var menus: [String: [String]]
+
+    public init(name: String, apps: [String] = [], panel: Bool = false, wheel: WheelRole = .scroll,
+                keys: [String: KeyBinding] = [:], combos: [Combo] = [], menus: [String: [String]] = [:]) {
+        self.name = name; self.apps = apps; self.panel = panel; self.wheel = wheel
+        self.keys = keys; self.combos = combos; self.menus = menus
+    }
+
+    public func binding(_ key: Key) -> KeyBinding? { keys[key.label] }
+
+    public func combo(held: Key, key: Key) -> ActionSpec? {
+        combos.first { $0.held == held.label && $0.key == key.label }?.action
+    }
+}
+
+public struct Config: Codable, Equatable, Sendable {
+    public var doubleDelay: TimeInterval
+    public var longDelay: TimeInterval
+    public var hideDelay: TimeInterval
+    public var pauseWhenResolveRuns: Bool
+    public var profiles: [Profile]
+
+    public init(doubleDelay: TimeInterval = 0.3, longDelay: TimeInterval = 0.45, hideDelay: TimeInterval = 2,
+                pauseWhenResolveRuns: Bool = true, profiles: [Profile]) {
+        self.doubleDelay = doubleDelay; self.longDelay = longDelay; self.hideDelay = hideDelay
+        self.pauseWhenResolveRuns = pauseWhenResolveRuns; self.profiles = profiles
+    }
+
+    /// Noms de touches inconnus ou actions illisibles, pour prévenir l'utilisateur.
+    public func problems() -> [String] {
+        let names = Set(Key.allCases.map(\.label))
+        var out: [String] = []
+        for p in profiles {
+            for k in p.keys.keys where !names.contains(k) { out.append("\(p.name) : touche inconnue « \(k) »") }
+            for c in p.combos {
+                for k in [c.held, c.key] where !names.contains(k) { out.append("\(p.name) : touche inconnue « \(k) »") }
+            }
+            for (id, items) in p.menus {
+                for i in items where i != "-" && ActionSpec(i) == nil { out.append("\(p.name), menu \(id) : « \(i) »") }
+            }
+        }
+        return out
+    }
+
+    public static func load(from url: URL) throws -> Config {
+        try JSONDecoder().decode(Config.self, from: Data(contentsOf: url))
+    }
+
+    public func save(to url: URL) throws {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try e.encode(self).write(to: url, options: .atomic)
+    }
+}
+
+// MARK: Configuration par défaut (d'après la maquette « Carte des touches »)
+
+private func b(_ press: String? = nil, double: String? = nil, long: String? = nil) -> KeyBinding {
+    KeyBinding(press: press.flatMap(ActionSpec.init), double: double.flatMap(ActionSpec.init), long: long.flatMap(ActionSpec.init))
+}
+
+public extension Config {
+    static let lightroomBundleID = "com.adobe.LightroomClassicCC7"
+
+    static let defaults = Config(profiles: [
+        Profile(
+            name: "Lightroom Classic",
+            apps: [lightroomBundleID],
+            panel: true,
+            wheel: .adjust,
+            keys: [
+                "ESC": b("escape"),
+                "FULL VIEW": b("keymap"),
+                "SYNC BIN": b("none"),
+                "SMART INSRT": b("key:F | Plein écran"),
+                "APPND": b("lr:tool crop"),
+                "RIPL O/WR": b("lr:tool masking"),
+                "CLOSE UP": b("lr:autotone", long: "lr:reset-all"),
+                "PLACE ON TOP": b("lr:toggle-module"),
+                "SRC O/WR": b("key:Y | Avant / après"),
+                "TRIM IN": b("group:Lumière"),
+                "TRIM OUT": b("group:Couleur"),
+                "ROLL": b("fine"),
+                "SLIP SRC": b("group:Présence"),
+                "SLIP DEST": b("group:Détail"),
+                "IN": b("key:⌘Z | Annuler"),
+                "OUT": b("key:⇧⌘Z | Rétablir"),
+                "CUT": b("reset"),
+                "CAM 1": b("lr:rating 1", double: "lr:rating 0"),
+                "CAM 2": b("lr:rating 2"),
+                "CAM 3": b("lr:rating 3"),
+                "CAM 4": b("lr:rating 4"),
+                "CAM 5": b("lr:rating 5"),
+                "CAM 6": b("lr:pick", double: "lr:unflag"),
+                "CAM 7": b("lr:reject"),
+                "CAM 8": b("key:⇧⌘C | Copier les réglages"),
+                "CAM 9": b("menu:lightroom"),
+                "STOP/PLAY": b("panel"),
+                "SOURCE": b("lr:previous"),
+                "TIMELINE": b("lr:next"),
+                "SHTL": b("wheel:adjust"),
+                "JOG": b("wheel:navigate"),
+                "SCRL": b("wheel:scroll"),
+                "TRANS DUR": b("profile:next"),
+                "LIVE O/WR": b("wheelhold:navigate"),
+            ],
+            combos: [
+                Combo(held: "SYNC BIN", key: "CAM 8", action: ActionSpec("key:⇧⌘V | Coller les réglages")!),
+                Combo(held: "SYNC BIN", key: "CAM 1", action: ActionSpec("lr:label red")!),
+                Combo(held: "SYNC BIN", key: "CAM 2", action: ActionSpec("lr:label yellow")!),
+                Combo(held: "SYNC BIN", key: "CAM 3", action: ActionSpec("lr:label green")!),
+                Combo(held: "SYNC BIN", key: "CAM 4", action: ActionSpec("lr:label blue")!),
+                Combo(held: "SYNC BIN", key: "CAM 5", action: ActionSpec("lr:label purple")!),
+                Combo(held: "SYNC BIN", key: "CAM 6", action: ActionSpec("lr:label none")!),
+            ],
+            menus: [
+                "lightroom": [
+                    "key:⌥⇧⌘E | Exporter (réglages précédents)",
+                    "key:⇧⌘C | Copier les réglages",
+                    "key:⇧⌘V | Coller les réglages",
+                    "key:⇧⌘S | Synchroniser les réglages",
+                    "-",
+                    "key:⌘' | Créer une copie virtuelle",
+                    "key:⌘E | Ouvrir dans Photoshop",
+                    "-",
+                    "lr:reset-all",
+                    "profile:next",
+                ],
+            ]
+        ),
+        Profile(
+            name: "Global",
+            wheel: .scroll,
+            keys: [
+                "ESC": b("key:esc | Échap"),
+                "FULL VIEW": b("keymap"),
+                "IN": b("key:⌘Z | Annuler"),
+                "OUT": b("key:⇧⌘Z | Rétablir"),
+                "SOURCE": b("key:← | Précédent"),
+                "TIMELINE": b("key:→ | Suivant"),
+                "SHTL": b("wheel:adjust"),
+                "JOG": b("wheel:navigate"),
+                "SCRL": b("wheel:scroll"),
+                "CAM 9": b("menu:global"),
+                "TRANS DUR": b("profile:next"),
+            ],
+            menus: [
+                "global": [
+                    "key:⌘C | Copier",
+                    "key:⌘V | Coller",
+                    "-",
+                    "key:⌘Z | Annuler",
+                    "key:⇧⌘Z | Rétablir",
+                ],
+            ]
+        ),
+    ])
+}

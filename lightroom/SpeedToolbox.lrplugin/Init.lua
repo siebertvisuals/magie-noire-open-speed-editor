@@ -1,0 +1,298 @@
+-- Serveur du plugin : deux sockets locaux et une boucle de veille.
+--
+-- Le SDK n'offre que des sockets à sens unique, et c'est le plugin qui écoute :
+--   127.0.0.1:58761  l'app écrit, le plugin lit   (commandes)
+--   127.0.0.1:58762  le plugin écrit, l'app lit   (valeurs, module)
+-- Une ligne par message, terminée par \n.
+--
+-- Commandes reçues :
+--   hello                    → pong + module <nom>
+--   ping                     → pong
+--   get <param>              → value <param> <v>   (et suit ce réglage)
+--   add <param> <delta>      → value <param> <v>   (borné à la plage du réglage)
+--   set <param> <v>          → value <param> <v>
+--   reset <param>            → value <param> <v>
+--   do <action> [arg]       → done <action>   (voir doAction)
+-- Messages envoyés spontanément :
+--   module <nom>             au changement de module (library, develop…)
+--   value <param> <v>        quand un réglage suivi change (souris comprise)
+--   error <texte>
+--
+-- Aucun require : sur ce Lightroom, require échoue pour tout module du plugin
+-- (« Could not load toolkit script »). L'état visible par le menu (Status.lua)
+-- et l'arrêt (Shutdown.lua) passent par les préférences du plugin (LrPrefs) :
+--   generation   chaque démarrage l'incrémente ; une boucle d'une autre génération s'arrête
+--   phase, lastError, appConnected, heartbeat (os.time, toutes les 2 s)
+
+local LrTasks = import 'LrTasks'
+local LrSocket = import 'LrSocket'
+local LrFunctionContext = import 'LrFunctionContext'
+local LrDevelopController = import 'LrDevelopController'
+local LrApplicationView = import 'LrApplicationView'
+local LrPathUtils = import 'LrPathUtils'
+local LrPrefs = import 'LrPrefs'
+local LrSelection = import 'LrSelection'
+
+local P = LrPrefs.prefsForPlugin()
+local ST = { running = false, sender = nil, watched = {} }
+
+local function setStatus(phase, err)
+  P.phase = phase
+  if err ~= nil then P.lastError = err end
+end
+
+-- Trace en Lua pur (io.open), indépendante de LrLogger.
+local tracePath = nil
+pcall(function()
+  tracePath = LrPathUtils.child(LrPathUtils.getStandardFilePath('home'),
+    'Library/Logs/Adobe/Lightroom/LrClassicLogs/SpeedToolbox-trace.txt')
+end)
+local Trace = {
+  write = function(msg)
+    if not tracePath then return end
+    pcall(function()
+      local f = io.open(tracePath, 'a')
+      if f then
+        local ok, s = pcall(os.date, '%Y-%m-%d %H:%M:%S ')
+        f:write((ok and s or '') .. tostring(msg) .. '\n')
+        f:close()
+      end
+    end)
+  end,
+}
+P.tracePath = tracePath
+Trace.write('Init.lua exécuté')
+
+local COMMAND_PORT = 58761
+local EVENT_PORT = 58762
+
+local function send(line)
+  local sender = ST.sender
+  if sender then
+    local ok, err = pcall(function() sender:send(line .. '\n') end)
+    if not ok then Trace.write('envoi impossible : ' .. tostring(err)) end
+  end
+end
+
+local function currentModule()
+  return LrApplicationView.getCurrentModuleName() or 'unknown'
+end
+
+local function pushValue(param)
+  local ok, v = LrTasks.pcall(LrDevelopController.getValue, param)
+  if ok and type(v) == 'number' then
+    send(string.format('value %s %.6g', param, v))
+  elseif not ok then
+    send('error get ' .. param .. ' ' .. tostring(v))
+  end
+end
+
+local function inDevelop()
+  if currentModule() == 'develop' then return true end
+  send('error not-develop')
+  return false
+end
+
+local function clamp(param, v)
+  local lo, hi = LrDevelopController.getRange(param)
+  if lo and v < lo then v = lo end
+  if hi and v > hi then v = hi end
+  return v
+end
+
+-- Actions ponctuelles (touches du Speed Editor) : tri, navigation, outils.
+local labels = { red = true, yellow = true, green = true, blue = true, purple = true, none = true }
+local tools = { loupe = true, crop = true, dust = true, redeye = true, masking = true, gradient = true, circularGradient = true, localized = true }
+
+local function doAction(action, arg)
+  if action == 'rating' then
+    local n = tonumber(arg)
+    if not n or n < 0 or n > 5 then send('error bad-rating ' .. tostring(arg)) return end
+    LrSelection.setRating(n)
+  elseif action == 'pick' then
+    LrSelection.flagAsPick()
+  elseif action == 'reject' then
+    LrSelection.flagAsReject()
+  elseif action == 'unflag' then
+    LrSelection.removeFlag()
+  elseif action == 'label' then
+    if not labels[arg] then send('error bad-label ' .. tostring(arg)) return end
+    LrSelection.setColorLabel(arg)
+  elseif action == 'next' then
+    LrSelection.nextPhoto()
+  elseif action == 'previous' then
+    LrSelection.previousPhoto()
+  elseif action == 'module' then
+    LrApplicationView.switchToModule(arg)
+  elseif action == 'toggle-module' then
+    LrApplicationView.switchToModule(currentModule() == 'develop' and 'library' or 'develop')
+  elseif action == 'autotone' then
+    if not inDevelop() then return end
+    LrDevelopController.setAutoTone()
+  elseif action == 'reset-all' then
+    if not inDevelop() then return end
+    LrDevelopController.resetAllDevelopAdjustments()
+  elseif action == 'tool' then
+    if not tools[arg] then send('error bad-tool ' .. tostring(arg)) return end
+    if currentModule() ~= 'develop' then LrApplicationView.switchToModule('develop') end
+    LrDevelopController.selectTool(arg)
+  else
+    send('error unknown-action ' .. tostring(action))
+    return
+  end
+  send('done ' .. action)
+end
+
+local function handle(line)
+  local cmd, a, b = string.match(line, '^%s*(%S+)%s*(%S*)%s*(%S*)')
+  if not cmd then return end
+
+  if cmd == 'hello' then
+    send('pong')
+    send('module ' .. currentModule())
+  elseif cmd == 'ping' then
+    send('pong')
+  elseif cmd == 'get' then
+    ST.watched[a] = true
+    pushValue(a)
+  elseif cmd == 'add' then
+    if not inDevelop() then return end
+    local delta = tonumber(b)
+    if not delta then send('error bad-number ' .. tostring(b)) return end
+    ST.watched[a] = true
+    local v = LrDevelopController.getValue(a) or 0
+    LrDevelopController.setValue(a, clamp(a, v + delta))
+    pushValue(a)
+  elseif cmd == 'set' then
+    if not inDevelop() then return end
+    local v = tonumber(b)
+    if not v then send('error bad-number ' .. tostring(b)) return end
+    ST.watched[a] = true
+    LrDevelopController.setValue(a, clamp(a, v))
+    pushValue(a)
+  elseif cmd == 'reset' then
+    if not inDevelop() then return end
+    ST.watched[a] = true
+    LrDevelopController.resetToDefault(a)
+    pushValue(a)
+  elseif cmd == 'do' then
+    doAction(a, b)
+  else
+    send('error unknown-command ' .. cmd)
+  end
+end
+
+local function rebindOnLoss(socket, err)
+  if ST.running and (err == nil or err == 'timeout' or err == 'closed') then
+    socket:reconnect()
+  end
+end
+
+local function start(plugin, reason)
+  ST.running = false
+  local myGeneration = (tonumber(P.generation) or 0) + 1
+  P.generation = myGeneration
+  ST.watched = {}
+  P.lastError = nil
+  P.appConnected = false
+  setStatus('démarrage (' .. tostring(reason) .. ')')
+  Trace.write('start ' .. tostring(reason) .. ', génération ' .. myGeneration)
+
+  LrTasks.startAsyncTask(function()
+    LrTasks.sleep(0.6) -- laisse l'ancienne boucle libérer les ports
+    if P.generation ~= myGeneration then return end
+    ST.running = true
+
+    local ok, err = LrTasks.pcall(LrFunctionContext.callWithContext, 'SpeedToolbox', function(context)
+      setStatus('ouverture du port ' .. COMMAND_PORT)
+      local receiver = LrSocket.bind {
+        functionContext = context,
+        plugin = plugin,
+        port = COMMAND_PORT,
+        mode = 'receive',
+        onConnected = function()
+          P.appConnected = true
+          Trace.write('app connectée (commandes)')
+        end,
+        onMessage = function(_, message)
+          local ok, err = LrTasks.pcall(handle, message)
+          if not ok then send('error ' .. tostring(err)) end
+        end,
+        onClosed = function(socket)
+          P.appConnected = false
+          rebindOnLoss(socket, nil)
+          -- Le socket d'envoi ne voit pas le départ de l'app : on le rouvre
+          -- aussi, sinon la prochaine app ne recevrait rien.
+          local sender = ST.sender
+          if sender and ST.running then
+            Trace.write('app partie : réouverture du port ' .. EVENT_PORT)
+            pcall(function() sender:reconnect() end)
+          end
+        end,
+        onError = function(socket, err)
+          Trace.write('erreur socket commandes : ' .. tostring(err))
+          rebindOnLoss(socket, err)
+        end,
+      }
+      Trace.write('port ' .. COMMAND_PORT .. ' ouvert')
+
+      setStatus('ouverture du port ' .. EVENT_PORT)
+      ST.sender = LrSocket.bind {
+        functionContext = context,
+        plugin = plugin,
+        port = EVENT_PORT,
+        mode = 'send',
+        onConnected = function()
+          Trace.write('app connectée (événements)')
+          send('module ' .. currentModule())
+        end,
+        onClosed = function(socket) rebindOnLoss(socket, nil) end,
+        onError = function(socket, err)
+          Trace.write('erreur socket événements : ' .. tostring(err))
+          rebindOnLoss(socket, err)
+        end,
+      }
+      Trace.write('port ' .. EVENT_PORT .. ' ouvert')
+
+      setStatus('observateur des réglages')
+      LrDevelopController.addAdjustmentChangeObserver(context, ST, function()
+        for param in pairs(ST.watched) do pushValue(param) end
+      end)
+
+      setStatus('en écoute')
+      Trace.write('serveur démarré')
+      local lastModule = nil
+      local lastBeat = 0
+      while ST.running and P.generation == myGeneration do
+        local now = os.time()
+        if now - lastBeat >= 2 then
+          lastBeat = now
+          P.heartbeat = now
+        end
+        local m = currentModule()
+        if m ~= lastModule then
+          lastModule = m
+          send('module ' .. m)
+        end
+        LrTasks.sleep(0.25)
+      end
+
+      ST.sender = nil
+      receiver:close()
+      if P.generation == myGeneration then setStatus('arrêté') end
+      Trace.write('serveur arrêté (génération ' .. myGeneration .. ')')
+    end)
+    if not ok then
+      ST.running = false
+      setStatus('échec : ' .. tostring(P.phase), tostring(err))
+      Trace.write('erreur : ' .. tostring(err))
+    end
+  end)
+end
+
+
+local ok, err = pcall(start, _PLUGIN, 'démarrage de Lightroom')
+if not ok then
+  P.lastError = tostring(err)
+  Trace.write('Init.lua : erreur ' .. tostring(err))
+end
