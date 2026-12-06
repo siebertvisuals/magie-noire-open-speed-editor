@@ -56,7 +56,7 @@ private let suggestions: [(String, [(String, String)])] = [
         ("Précis (tenir)", "fine"), ("Groupe Lumière (tenir)", "group:Lumière"), ("Groupe Couleur (tenir)", "group:Couleur"),
         ("Groupe Présence (tenir)", "group:Présence"), ("Groupe Détail (tenir)", "group:Détail"),
         ("Groupe Étalonnage (tenir)", "group:Étalonnage"), ("Groupe Courbe (tenir)", "group:Courbe"),
-        ("Groupe Recadrage (tenir)", "group:Recadrage"), ("Préréglages (aperçu)", "presets"),
+        ("Groupe Recadrage (tenir)", "group:Recadrage"), ("Préréglages", "presets"), ("Appliquer le préréglage", "preset:apply"),
         ("Molette : réglage", "wheel:adjust"), ("Molette : navigation", "wheel:navigate"), ("Molette : défilement", "wheel:scroll"),
         ("Navigation (tenir)", "wheelhold:navigate"), ("Panneau épinglé", "panel"),
     ]),
@@ -342,6 +342,8 @@ struct SettingsView: View {
             Slider(value: Binding(get: { model.config.hideDelay }, set: { v in model.edit { $0.hideDelay = v } }), in: 0.5...6) {
                 Text("Le panneau se masque après : \(String(format: "%.1f", model.config.hideDelay)) s")
             }
+            Toggle("Préréglages : aperçu en direct pendant le parcours (sinon rien n'est appliqué avant la touche d'application)",
+                   isOn: Binding(get: { model.config.presetPreview }, set: { v in model.edit { $0.presetPreview = v } }))
             Toggle("Laisser le Speed Editor à DaVinci Resolve quand il est ouvert",
                    isOn: Binding(get: { model.config.pauseWhenResolveRuns }, set: { v in model.edit { $0.pauseWhenResolveRuns = v } }))
             if !model.problems.isEmpty {

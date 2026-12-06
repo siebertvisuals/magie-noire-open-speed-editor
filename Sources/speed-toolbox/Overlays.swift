@@ -155,7 +155,7 @@ struct PresetBrowserView: View {
                                 .foregroundStyle(i == p.highlight ? Color.white : Color(white: 0.84))
                         }
                     }
-                    Text("Molette : aperçu en direct · \(p.opener?.label ?? "touche") : garder · ESC : annuler")
+                    Text("Molette : parcourir · \(p.applyKey?.label ?? "(aucune touche)") : appliquer · \(p.opener?.label ?? "touche") ou ESC : fermer")
                         .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
                         .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
                 }

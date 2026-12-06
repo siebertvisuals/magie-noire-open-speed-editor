@@ -58,7 +58,8 @@ public struct Shortcut: Equatable, Sendable {
 ///     text:Bonjour         (dans une macro) saisie de texte
 ///     open:https://…       ouvrir une app, un fichier ou une URL
 ///     profile:next         profil suivant pour cette app
-///     presets              parcourir les préréglages Lightroom avec aperçu en direct
+///     presets              parcourir les préréglages Lightroom (la molette choisit, rien n'est appliqué)
+///     preset:apply         pendant le parcours : appliquer le préréglage en surbrillance
 ///     panel                épingler / libérer le Panneau flottant
 ///     none                 rien (touche réservée aux combinaisons)
 ///
@@ -68,7 +69,7 @@ public enum Action: Equatable, Sendable {
     case shortcut(Shortcut)
     case reset, origin, escape
     case group(String)
-    case fine, keyMap, panel, nextProfile, presets, none
+    case fine, keyMap, panel, nextProfile, presets, presetApply, none
     case wheel(WheelRole)
     case wheelWhileHeld(WheelRole)
     case menu(String)
@@ -102,6 +103,7 @@ public enum Action: Equatable, Sendable {
             case "panel": self = .panel
             case "profile:next": self = .nextProfile
             case "presets": self = .presets
+            case "preset:apply": self = .presetApply
             case "none", "": self = .none
             default: return nil
             }
@@ -130,6 +132,7 @@ public enum Action: Equatable, Sendable {
         case .panel: "Panneau : épingler"
         case .nextProfile: "Profil suivant"
         case .presets: "Préréglages"
+        case .presetApply: "Appliquer le préréglage"
         case .none: ""
         case .wheel(let r): r.label
         case .wheelWhileHeld(let r): r.label + " (tenir)"
@@ -204,6 +207,7 @@ public struct ActionSpec: Equatable, Sendable, Codable {
         case .panel: "panel"
         case .nextProfile: "profile:next"
         case .presets: "presets"
+        case .presetApply: "preset:apply"
         case .none: "none"
         case .wheel(let r): "wheel:\(r.rawValue)"
         case .wheelWhileHeld(let r): "wheelhold:\(r.rawValue)"

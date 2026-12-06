@@ -279,39 +279,74 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
 
 // MARK: Préréglages
 
-@Test func presetBrowserPreviewsWithWheelAndCommits() {
-    let (e, o) = lightroom()
+private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
+    var c = Config.defaults
+    c.presetPreview = preview
+    let e = Engine(config: c)
+    let o = Out()
+    e.send = { o.sent.append($0) }
+    e.toast = { o.toasts.append($0) }
+    e.frontAppChanged(Config.lightroomBundleID)
+    e.panel.connectionChanged(true)
+    e.panel.receive(.module("develop"))
+    o.sent.removeAll(); o.toasts.removeAll()
     tap(e, .dissolve, at: 0)
-    #expect(o.sent == [.presetsList])
-    #expect(e.presets?.loading == true)
-    e.wheel(4)                          // pendant le chargement : ignoré
-    #expect(o.sent == [.presetsList])
-
     e.receive(.presets(["Vif", "Noir et blanc", "Doux"]))
-    #expect(e.presets?.rows == ["Réglages actuels", "Vif", "Noir et blanc", "Doux"])
-    e.wheel(4)                          // 2 crans par ligne : deux lignes
-    #expect(e.presets?.highlight == 2)
-    #expect(o.sent.last == .presetPreview(2))
-    e.wheel(-2)
-    #expect(o.sent.last == .presetPreview(1))
-    e.wheel(100)                        // butée en bas
-    #expect(e.presets?.highlight == 3)
-
-    tap(e, .dissolve, at: 1)            // même touche : garder
-    #expect(e.presets == nil)
-    #expect(o.sent.last == .presetCommit)
-    #expect(o.toasts.last == "Préréglage : Doux")
+    o.sent.removeAll()
+    return (e, o)
 }
 
-@Test func presetBrowserEscapeRestoresOriginal() {
-    let (e, o) = lightroom()
-    tap(e, .dissolve, at: 0)
+@Test func presetBrowserOnlyBrowsesUntilTheApplyKey() {
+    let (e, o) = lightroomWithPresets(preview: false)
+    #expect(e.presets?.rows == ["Réglages actuels", "Vif", "Noir et blanc", "Doux"])
+    #expect(e.presets?.applyKey == .smoothCut)
+    e.wheel(4)                          // 2 crans par ligne : deux lignes
+    #expect(e.presets?.highlight == 2)
+    e.wheel(-2); e.wheel(100)           // butée en bas
+    #expect(e.presets?.highlight == 3)
+    e.wheel(-2)
+    #expect(o.sent.isEmpty)             // parcourir n'applique rien
+
+    tap(e, .smoothCut, at: 1)
+    #expect(e.presets == nil)
+    #expect(o.sent == [.presetApply(2)])
+    #expect(o.toasts.last == "Préréglage : Noir et blanc")
+}
+
+@Test func presetBrowserClosesWithoutApplying() {
+    let (e, o) = lightroomWithPresets(preview: false)
+    e.wheel(2)
+    tap(e, .dissolve, at: 1)            // la touche d'ouverture referme
+    #expect(e.presets == nil && o.sent.isEmpty)
+
+    tap(e, .dissolve, at: 2)
     e.receive(.presets(["Vif"]))
     e.wheel(2)
-    tap(e, .escape, at: 1)
-    #expect(e.presets == nil)
-    #expect(o.sent.last == .presetCancel)
-    #expect(!o.sent.contains(.presetCommit))
+    tap(e, .escape, at: 3)
+    #expect(e.presets == nil && o.sent == [.presetsList])
+}
+
+@Test func presetApplyOnCurrentSettingsDoesNothing() {
+    let (e, o) = lightroomWithPresets(preview: false)
+    tap(e, .smoothCut, at: 1)
+    #expect(e.presets == nil && o.sent.isEmpty)
+}
+
+@Test func presetPreviewModeAppliesWhileBrowsingAndRestoresOnClose() {
+    let (e, o) = lightroomWithPresets(preview: true)
+    e.wheel(4)
+    #expect(o.sent == [.presetPreview(2)])
+    e.wheel(-2)
+    #expect(o.sent.last == .presetPreview(1))
+    tap(e, .smoothCut, at: 1)           // appliquer = garder l'aperçu
+    #expect(o.sent.last == .presetCommit)
+
+    tap(e, .dissolve, at: 2)
+    e.receive(.presets(["Vif"]))
+    o.sent.removeAll()
+    e.wheel(2)
+    tap(e, .escape, at: 3)              // fermer = rétablir l'origine
+    #expect(o.sent == [.presetPreview(1), .presetCancel])
 }
 
 @Test func presetBrowserNeedsDevelopModule() {

@@ -23,6 +23,8 @@ public enum PluginCommand: Equatable, Sendable {
     /// 0 = réglages d'origine, n = n-ième préréglage de la liste (aperçu en direct).
     case presetPreview(Int)
     case presetCommit
+    /// Applique le n-ième préréglage de la liste (sans aperçu préalable).
+    case presetApply(Int)
     case presetCancel
 
     public var line: String {
@@ -37,6 +39,7 @@ public enum PluginCommand: Equatable, Sendable {
         case .presetsList: "presets"
         case .presetPreview(let n): "preset-preview \(n)"
         case .presetCommit: "preset-commit"
+        case .presetApply(let n): "preset-apply \(n)"
         case .presetCancel: "preset-cancel"
         }
     }

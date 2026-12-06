@@ -20,6 +20,10 @@ public final class Engine {
         public var highlight: Int
         public var loading: Bool
         public let opener: Key?
+        /// Touche qui applique le préréglage en surbrillance (selon le profil).
+        public let applyKey: Key?
+        /// Aperçu en direct : la molette applique chaque préréglage (annulable).
+        public let preview: Bool
         public var rows: [String] { ["Réglages actuels"] + names }
     }
 
@@ -155,12 +159,13 @@ public final class Engine {
         defer { if !down.contains(key) { down.append(key) } }
 
         if let p = presets {
-            if key == p.opener {
+            if profile.binding(key)?.press?.action == .presetApply {
                 closePresets(keep: true)
                 consumed.insert(key)
                 return
             }
             closePresets(keep: false)
+            if key == p.opener { consumed.insert(key); return }
             if profile.binding(key)?.press?.action == .escape { consumed.insert(key); return }
         }
 
@@ -229,7 +234,7 @@ public final class Engine {
             if next != p.highlight {
                 p.highlight = next
                 presets = p
-                send(.presetPreview(next))
+                if p.preview { send(.presetPreview(next)) }
                 onOverlayChange()
             }
             return
@@ -354,8 +359,8 @@ public final class Engine {
             typeText(t)
         case .open(let target):
             openTarget(target)
-        case .wait, .none:
-            break
+        case .presetApply, .wait, .none:
+            break   // « preset:apply » ne s'utilise que pendant le parcours des préréglages
         }
     }
 
@@ -364,20 +369,23 @@ public final class Engine {
     public func openPresets(opener: Key?) {
         guard profile.panel, panel.inDevelop, panel.connected else { toast("Préréglages : passez en Développement"); return }
         presetAccumulator = 0
-        presets = PresetBrowser(names: [], highlight: 0, loading: true, opener: opener)
+        let applyKey = Key.allCases.first { profile.binding($0)?.press?.action == .presetApply }
+        presets = PresetBrowser(names: [], highlight: 0, loading: true, opener: opener,
+                                applyKey: applyKey, preview: config.presetPreview)
         send(.presetsList)
         onOverlayChange()
     }
 
-    /// Valider garde l'aperçu courant ; sinon (ou sur « Réglages actuels ») on rétablit l'origine.
+    /// Appliquer garde le préréglage en surbrillance ; fermer sans appliquer ne change rien
+    /// (avec l'aperçu en direct, rétablit les réglages d'origine).
     public func closePresets(keep: Bool) {
         guard let p = presets else { return }
         presets = nil
         if keep && p.highlight > 0 {
-            send(.presetCommit)
+            send(p.preview ? .presetCommit : .presetApply(p.highlight))
             toast("Préréglage : \(p.names[p.highlight - 1])")
-        } else {
-            send(.presetCancel)
+        } else if p.preview {
+            send(.presetCancel)   // rétablit les réglages d'origine
         }
         onOverlayChange()
     }

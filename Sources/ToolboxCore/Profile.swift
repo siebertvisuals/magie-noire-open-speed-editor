@@ -56,18 +56,20 @@ public struct Config: Codable, Equatable, Sendable {
     public var longDelay: TimeInterval
     public var hideDelay: TimeInterval
     public var pauseWhenResolveRuns: Bool
+    /// Préréglages : applique chaque préréglage en direct pendant le parcours (annulable).
+    public var presetPreview: Bool
     /// Macros : nom → étapes (« key:⌘C », « wait:200 », « text:… », « lr:… »…).
     public var macros: [String: [String]]
     public var profiles: [Profile]
 
     public init(doubleDelay: TimeInterval = 0.3, longDelay: TimeInterval = 0.45, hideDelay: TimeInterval = 2,
-                pauseWhenResolveRuns: Bool = true, macros: [String: [String]] = [:], profiles: [Profile]) {
+                pauseWhenResolveRuns: Bool = true, presetPreview: Bool = false, macros: [String: [String]] = [:], profiles: [Profile]) {
         self.doubleDelay = doubleDelay; self.longDelay = longDelay; self.hideDelay = hideDelay
-        self.pauseWhenResolveRuns = pauseWhenResolveRuns; self.macros = macros; self.profiles = profiles
+        self.pauseWhenResolveRuns = pauseWhenResolveRuns; self.presetPreview = presetPreview; self.macros = macros; self.profiles = profiles
     }
 
     enum CodingKeys: String, CodingKey {
-        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, macros, profiles
+        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, presetPreview, macros, profiles
     }
 
     /// Les anciennes configurations n'ont pas de « macros » : on tolère.
@@ -77,6 +79,7 @@ public struct Config: Codable, Equatable, Sendable {
         longDelay = try c.decode(TimeInterval.self, forKey: .longDelay)
         hideDelay = try c.decode(TimeInterval.self, forKey: .hideDelay)
         pauseWhenResolveRuns = try c.decode(Bool.self, forKey: .pauseWhenResolveRuns)
+        presetPreview = try c.decodeIfPresent(Bool.self, forKey: .presetPreview) ?? false
         macros = try c.decodeIfPresent([String: [String]].self, forKey: .macros) ?? [:]
         profiles = try c.decode([Profile].self, forKey: .profiles)
     }
@@ -175,6 +178,7 @@ public extension Config {
                 "CAM 8": b("key:⇧⌘C | Copier les réglages"),
                 "CAM 9": b("menu:lightroom"),
                 "DIS": b("presets"),
+                "SMTH CUT": b("preset:apply"),
                 "STOP/PLAY": b("panel"),
                 "SOURCE": b("lr:previous"),
                 "TIMELINE": b("lr:next"),

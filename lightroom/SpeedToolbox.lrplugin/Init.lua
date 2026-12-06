@@ -15,6 +15,7 @@
 --   do <action> [arg]       → done <action>   (voir doAction)
 --   presets                  → presets\t<nom>\t<nom>…   (fige les réglages d'origine)
 --   preset-preview <n>       aperçu du préréglage n (0 = origine)
+--   preset-apply <n>         applique le préréglage n (sans aperçu)
 --   preset-commit / preset-cancel
 -- Messages envoyés spontanément :
 --   module <nom>             au changement de module (library, develop…)
@@ -203,6 +204,20 @@ local function previewPreset(n)
   runPreviewWorker()
 end
 
+local function applyPreset(n)
+  if not n or not presetList[n] then send('error bad-preset ' .. tostring(n)) return end
+  LrTasks.startAsyncTask(function()
+    local photo = previewPhoto
+    if not photo then send('error no-photo') return end
+    local ok, err = LrTasks.pcall(function()
+      LrApplication.activeCatalog():withWriteAccessDo('Speed Toolbox : préréglage', function()
+        photo:applyDevelopPreset(presetList[n].preset)
+      end)
+    end)
+    if not ok then Trace.write('préréglage impossible : ' .. tostring(err)) send('error preset ' .. tostring(err)) end
+  end)
+end
+
 local function endPresets(keep)
   if not keep then wantedPreview = 0 runPreviewWorker() end
   -- Valider : le dernier aperçu demandé finit de s'appliquer, puis on garde.
@@ -246,6 +261,8 @@ local function handle(line)
     beginPresets()
   elseif cmd == 'preset-preview' then
     previewPreset(tonumber(a))
+  elseif cmd == 'preset-apply' then
+    applyPreset(tonumber(a))
   elseif cmd == 'preset-commit' then
     endPresets(true)
   elseif cmd == 'preset-cancel' then
