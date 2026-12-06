@@ -174,7 +174,21 @@ local function doAction(action, arg)
     if not inDevelop() then return end
     LrDevelopController.resetAllDevelopAdjustments()
   elseif action == 'crop-ratio' then
-    cropRatio(arg)
+    -- Les lectures de métadonnées doivent se faire dans une tâche.
+    LrTasks.startAsyncTask(function() cropRatio(arg) end)
+  elseif action == 'rotate' then
+    if arg ~= 'left' and arg ~= 'right' then send('error bad-rotate ' .. tostring(arg)) return end
+    LrTasks.startAsyncTask(function()
+      local ok, err = LrTasks.pcall(function()
+        local catalog = LrApplication.activeCatalog()
+        local photo = catalog:getTargetPhoto()
+        if not photo then return end
+        catalog:withWriteAccessDo('Speed Toolbox : pivoter', function()
+          if arg == 'left' then photo:rotateLeft() else photo:rotateRight() end
+        end)
+      end)
+      if not ok then send('error rotate ' .. tostring(err)) end
+    end)
   elseif action == 'tool' then
     if not tools[arg] then send('error bad-tool ' .. tostring(arg)) return end
     if currentModule() ~= 'develop' then LrApplicationView.switchToModule('develop') end

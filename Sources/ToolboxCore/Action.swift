@@ -163,6 +163,7 @@ public enum Action: Equatable, Sendable {
         case "tool":
             return ["crop": "Recadrage", "masking": "Masques", "loupe": "Loupe", "dust": "Retouche", "redeye": "Yeux rouges"][a] ?? a
         case "reset-all": return "Tout réinitialiser"
+        case "rotate": return a == "left" ? "Pivoter à gauche" : "Pivoter à droite"
         case "crop-ratio": return a == "original" ? "Format d'origine" : "Recadrer en \(a.replacingOccurrences(of: ":", with: " × "))"
         default: return c
         }

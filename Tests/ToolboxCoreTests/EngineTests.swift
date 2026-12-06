@@ -423,7 +423,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.keyDown(.cam1, at: 0.1)
     e.keyUp(.cam1, at: 0.2)
     e.keyUp(.transition, at: 0.3)
-    #expect(o.shortcuts == ["⌘["])
+    #expect(o.sent.contains(.action("rotate left")))
     #expect(e.comboHints(forGroup: "Recadrage").map(\.key) == ["CAM 1", "CAM 2", "CAM 3", "CAM 4", "CAM 5", "CAM 6", "CAM 7"])
     #expect(e.config.macros["crop-swap"]?.last == "key:X")
 }
