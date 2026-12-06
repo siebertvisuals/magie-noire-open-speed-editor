@@ -61,7 +61,7 @@ struct PanelView: View {
     // MARK: Groupes
 
     private var groupStrip: some View {
-        HStack(spacing: 4) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: c.groups.count > 6 ? 5 : max(1, c.groups.count)), spacing: 4) {
             ForEach(Array(c.groups.enumerated()), id: \.offset) { i, g in
                 let on = i == c.shownGroupIndex
                 Text(g.label)

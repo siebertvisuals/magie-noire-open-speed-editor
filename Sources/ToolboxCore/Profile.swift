@@ -203,7 +203,9 @@ public extension Config {
                 "SPLIT": b("group:Courbe"),
                 "TRANS": b("group:Recadrage"),
                 "VIDEO ONLY": b("key:⌘[ | Pivoter à gauche"),
-                "AUDIO ONLY": b("key:⌘] | Pivoter à droite"),
+                "AUDIO ONLY": b("group:Luminance"),
+                "RIPL DEL": b("group:Teinte"),
+                "AUDIO LEVEL": b("group:Saturation"),
             ],
             combos: [
                 Combo(held: "SYNC BIN", key: "CAM 8", action: ActionSpec("key:⇧⌘V | Coller les réglages")!),
@@ -219,8 +221,21 @@ public extension Config {
                 Combo(held: "TRANS", key: "CAM 4", action: ActionSpec("macro:crop-lock | Verrouiller le ratio")!),
                 Combo(held: "TRANS", key: "CAM 5", action: ActionSpec("macro:crop-grid | Grille de recadrage")!),
                 Combo(held: "TRANS", key: "CAM 6", action: ActionSpec("key:⌥⌘R | Réinitialiser le recadrage")!),
+                Combo(held: "TRANS", key: "CAM 7", action: ActionSpec("menu:crop | Formats")!),
             ],
             menus: [
+                "crop": [
+                    "lr:crop-ratio original | Format d'origine",
+                    "-",
+                    "lr:crop-ratio 1:1 | 1 × 1",
+                    "lr:crop-ratio 4:5 | 4 × 5",
+                    "lr:crop-ratio 5:7 | 5 × 7",
+                    "lr:crop-ratio 2:3 | 2 × 3",
+                    "lr:crop-ratio 3:4 | 3 × 4",
+                    "lr:crop-ratio 16:9 | 16 × 9",
+                    "lr:crop-ratio 16:10 | 16 × 10",
+                    "lr:crop-ratio 1.91:1 | 1,91 × 1",
+                ],
                 "lightroom": [
                     "key:⌥⇧⌘E | Exporter (réglages précédents)",
                     "key:⇧⌘C | Copier les réglages",

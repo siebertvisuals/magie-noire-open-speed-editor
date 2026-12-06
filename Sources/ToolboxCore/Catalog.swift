@@ -74,18 +74,17 @@ public struct PanelDef: Codable, Equatable, Sendable {
     }
 }
 
+/// Mixage couleur : une composante (teinte, saturation, luminance) pour les 8 couleurs.
+private func hslParams(_ kind: String, _ name: String) -> [Param] {
+    let colors = [("Red", "rouge"), ("Orange", "orange"), ("Yellow", "jaune"), ("Green", "vert"),
+                  ("Aqua", "cyan"), ("Blue", "bleu"), ("Purple", "violet"), ("Magenta", "magenta")]
+    return colors.map { Param("\(kind)Adjustment\($0.0)", "\(name) \($0.1)", -100, 100, step: 1) }
+}
+
 public enum Catalog {
     /// Tous les curseurs proposés pour composer un panneau, par rubrique.
     public static var known: [(String, [Param])] {
         var out = develop.map { ($0.label, $0.params) }
-        let colors = ["Red": "Rouge", "Orange": "Orange", "Yellow": "Jaune", "Green": "Vert",
-                      "Aqua": "Cyan", "Blue": "Bleu", "Purple": "Violet", "Magenta": "Magenta"]
-        let order = ["Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta"]
-        for (kind, name) in [("Hue", "Teinte"), ("Saturation", "Saturation"), ("Luminance", "Luminance")] {
-            out.append(("Mixage couleur : \(name)", order.map {
-                Param("\(kind)Adjustment\($0)", "\(name) \(colors[$0]!.lowercased())", -100, 100, step: 1)
-            }))
-        }
         out.append(("Détail et effets", [
             Param("SharpenRadius", "Netteté : rayon", 0.5, 3, step: 0.05, decimals: 2),
             Param("SharpenDetail", "Netteté : détail", 0, 100, step: 1),
@@ -152,5 +151,8 @@ public enum Catalog {
         ParamGroup("Recadrage", key: .transition, [
             Param("CropAngle", "Angle", -45, 45, step: 0.1, decimals: 1),
         ]),
+        ParamGroup("Teinte", key: .rippleDelete, hslParams("Hue", "Teinte")),
+        ParamGroup("Saturation", key: .audioLevel, hslParams("Saturation", "Saturation")),
+        ParamGroup("Luminance", key: .audioOnly, hslParams("Luminance", "Luminance")),
     ]
 }

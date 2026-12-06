@@ -109,6 +109,42 @@ end
 local labels = { red = true, yellow = true, green = true, blue = true, purple = true, none = true }
 local tools = { loupe = true, crop = true, dust = true, redeye = true, masking = true, gradient = true, circularGradient = true, localized = true }
 
+-- Recadrage à un format : « crop-ratio 4:5 » (le sens suit la photo) ou « crop-ratio original ».
+-- Rectangle centré le plus grand possible ; la taille de la photo est déduite de
+-- ses dimensions recadrées et du recadrage actuel (valable avec un angle de 0).
+local function cropRatio(arg)
+  if not inDevelop() then return end
+  local function setv(p, v) pcall(LrDevelopController.setValue, p, v) end
+  pcall(LrDevelopController.setValue, 'CropConstrainAspectRatio', false)
+  if arg == 'original' then
+    setv('CropLeft', 0) setv('CropTop', 0) setv('CropRight', 1) setv('CropBottom', 1)
+    return
+  end
+  local rw, rh = string.match(tostring(arg), '^(%d+%.?%d*):(%d+%.?%d*)$')
+  rw, rh = tonumber(rw), tonumber(rh)
+  if not rw or not rh or rw <= 0 or rh <= 0 then send('error bad-ratio ' .. tostring(arg)) return end
+  local ok, err = LrTasks.pcall(function()
+    local photo = LrApplication.activeCatalog():getTargetPhoto()
+    if not photo then error('no-photo') end
+    local d = photo:getRawMetadata('croppedDimensions')
+    local l = LrDevelopController.getValue('CropLeft')
+    local r = LrDevelopController.getValue('CropRight')
+    local t = LrDevelopController.getValue('CropTop')
+    local b = LrDevelopController.getValue('CropBottom')
+    local fullW = d.width / math.max(r - l, 0.01)
+    local fullH = d.height / math.max(b - t, 0.01)
+    local big, small = math.max(rw, rh), math.min(rw, rh)
+    local ratio = (fullW >= fullH) and (big / small) or (small / big)
+    local tw, th
+    if fullW / fullH > ratio then th = fullH tw = fullH * ratio else tw = fullW th = fullW / ratio end
+    local nw, nh = tw / fullW, th / fullH
+    local left, top = (1 - nw) / 2, (1 - nh) / 2
+    setv('CropLeft', left) setv('CropRight', left + nw)
+    setv('CropTop', top) setv('CropBottom', top + nh)
+  end)
+  if not ok then send('error crop-ratio ' .. tostring(err)) end
+end
+
 local function doAction(action, arg)
   if action == 'rating' then
     local n = tonumber(arg)
@@ -137,6 +173,8 @@ local function doAction(action, arg)
   elseif action == 'reset-all' then
     if not inDevelop() then return end
     LrDevelopController.resetAllDevelopAdjustments()
+  elseif action == 'crop-ratio' then
+    cropRatio(arg)
   elseif action == 'tool' then
     if not tools[arg] then send('error bad-tool ' .. tostring(arg)) return end
     if currentModule() ~= 'develop' then LrApplicationView.switchToModule('develop') end

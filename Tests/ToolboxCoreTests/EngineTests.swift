@@ -424,6 +424,14 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.keyUp(.cam1, at: 0.2)
     e.keyUp(.transition, at: 0.3)
     #expect(o.shortcuts == ["⌘["])
-    #expect(e.comboHints(forGroup: "Recadrage").map(\.key) == ["CAM 1", "CAM 2", "CAM 3", "CAM 4", "CAM 5", "CAM 6"])
+    #expect(e.comboHints(forGroup: "Recadrage").map(\.key) == ["CAM 1", "CAM 2", "CAM 3", "CAM 4", "CAM 5", "CAM 6", "CAM 7"])
     #expect(e.config.macros["crop-swap"]?.last == "key:X")
+}
+
+@Test func cropFormatMenuAndHslGroupsExist() {
+    let (e, _) = lightroom()
+    #expect(e.profile.menus["crop"]?.first == "lr:crop-ratio original | Format d'origine")
+    #expect(e.panel.groups.map(\.label).suffix(3) == ["Teinte", "Saturation", "Luminance"])
+    #expect(e.panel.groups.last?.params.count == 8)
+    #expect(ActionSpec("lr:crop-ratio 4:5")?.action.label == "Recadrer en 4 × 5")
 }
