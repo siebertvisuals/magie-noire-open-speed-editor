@@ -80,6 +80,10 @@ public enum PluginMessage: Equatable, Sendable {
     case presets([String])
     /// Courbe d'un canal telle que lue dans Lightroom.
     case curve(String, [CurvePoint])
+    /// Outil de développement actif : « loupe », « crop », « masking »… ; « none » hors Développement.
+    case tool(String)
+    /// Bornes réelles d'un réglage, d'après Lightroom.
+    case range(String, Double, Double)
     case unknown(String)
 
     public init(line raw: String) {
@@ -96,6 +100,11 @@ public enum PluginMessage: Equatable, Sendable {
             self = .module(parts[1])
         case "value" where parts.count == 3:
             if let v = Double(parts[2]) { self = .value(parts[1], v) } else { self = .unknown(line) }
+        case "tool" where parts.count >= 2:
+            self = .tool(parts[1])
+        case "range" where parts.count == 3:
+            let b = parts[2].split(separator: " ").compactMap { Double($0) }
+            if b.count == 2 { self = .range(parts[1], b[0], b[1]) } else { self = .unknown(line) }
         case "curve" where parts.count == 3:
             self = .curve(parts[1], CurvePoint.decode(parts[2]))
         case "error":

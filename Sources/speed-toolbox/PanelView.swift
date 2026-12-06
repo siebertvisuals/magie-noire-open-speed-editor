@@ -80,7 +80,7 @@ struct PanelView: View {
 
     private var hero: some View {
         let g = c.groups[c.shownGroupIndex]
-        let p = g.params[c.shownParamIndex]
+        let p = c.effective(g.params[min(c.shownParamIndex, g.params.count - 1)])
         let v = c.values[p.id]
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
@@ -105,7 +105,8 @@ struct PanelView: View {
     private var others: some View {
         let g = c.groups[c.shownGroupIndex]
         return VStack(spacing: 1) {
-            ForEach(Array(g.params.enumerated()), id: \.offset) { i, p in
+            ForEach(Array(g.params.enumerated()), id: \.offset) { i, raw in
+                let p = c.effective(raw)
                 let lit = i == c.shownParamIndex
                 let v = c.values[p.id]
                 HStack(spacing: 10) {

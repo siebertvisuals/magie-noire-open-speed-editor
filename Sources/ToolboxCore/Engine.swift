@@ -142,6 +142,7 @@ public final class Engine {
         let first = config.profiles.firstIndex { $0.apps.isEmpty } ?? 0
         self.profileIndex = first
         self.baseWheel = config.profiles.indices.contains(first) ? config.profiles[first].wheel : .scroll
+        panel.onToolChange = { [weak self] t in self?.toolChanged(t) }
         panel.onActivity = { [weak self] in
             guard let self, self.profile.panel else { return }
             self.onPanelActivity()
@@ -160,7 +161,7 @@ public final class Engine {
 
     public func apply(_ newConfig: Config) {
         config = newConfig
-        panel.setGroups(newConfig.groups)
+        panel.setGroups(contextGroups())
         detector = PressDetector(doubleDelay: newConfig.doubleDelay, longDelay: newConfig.longDelay)
         releaseAll()
         selectProfile(for: frontApp, announce: false, force: true)
@@ -595,6 +596,34 @@ public final class Engine {
                 onOverlayChange()
             }
         }
+    }
+
+    // MARK: Panneau selon l'outil
+
+    @ObservationIgnored private var autoPinned = false
+
+    private static let maskTools: Set<String> = ["masking", "gradient", "circularGradient", "localized"]
+
+    /// Groupes montrés par le Panneau flottant : ceux de l'outil actif, sinon ceux de la configuration.
+    func contextGroups() -> [ParamGroup] {
+        guard config.autoToolPanels, profile.panel else { return config.groups }
+        if Self.maskTools.contains(panel.tool) { return Catalog.masking }
+        if panel.tool == "crop", let g = Catalog.develop.first(where: { $0.label == "Recadrage" }) { return [g] }
+        return config.groups
+    }
+
+    private func toolChanged(_ tool: String) {
+        let g = contextGroups()
+        let special = g != config.groups
+        panel.setGroups(g)
+        if special {
+            if !panelPinned { panelPinned = true; autoPinned = true }
+            onPanelActivity()
+        } else if autoPinned {
+            panelPinned = false
+            autoPinned = false
+        }
+        onOverlayChange()
     }
 
     // MARK: Roues d'étalonnage

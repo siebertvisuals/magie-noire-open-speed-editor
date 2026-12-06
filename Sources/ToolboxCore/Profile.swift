@@ -58,6 +58,8 @@ public struct Config: Codable, Equatable, Sendable {
     public var pauseWhenResolveRuns: Bool
     /// Préréglages : applique chaque préréglage en direct pendant le parcours (annulable).
     public var presetPreview: Bool
+    /// Le Panneau flottant suit l'outil Lightroom (Masques, Recadrage).
+    public var autoToolPanels: Bool
     /// Macros : nom → étapes (« key:⌘C », « wait:200 », « text:… », « lr:… »…).
     public var macros: [String: [String]]
     public var profiles: [Profile]
@@ -68,14 +70,14 @@ public struct Config: Codable, Equatable, Sendable {
     public var groups: [ParamGroup] { panels?.map(\.group) ?? Catalog.develop }
 
     public init(doubleDelay: TimeInterval = 0.3, longDelay: TimeInterval = 0.45, hideDelay: TimeInterval = 2,
-                pauseWhenResolveRuns: Bool = true, presetPreview: Bool = false, macros: [String: [String]] = [:], profiles: [Profile], panels: [PanelDef]? = nil) {
+                pauseWhenResolveRuns: Bool = true, presetPreview: Bool = false, autoToolPanels: Bool = true, macros: [String: [String]] = [:], profiles: [Profile], panels: [PanelDef]? = nil) {
         self.panels = panels
         self.doubleDelay = doubleDelay; self.longDelay = longDelay; self.hideDelay = hideDelay
-        self.pauseWhenResolveRuns = pauseWhenResolveRuns; self.presetPreview = presetPreview; self.macros = macros; self.profiles = profiles
+        self.pauseWhenResolveRuns = pauseWhenResolveRuns; self.presetPreview = presetPreview; self.autoToolPanels = autoToolPanels; self.macros = macros; self.profiles = profiles
     }
 
     enum CodingKeys: String, CodingKey {
-        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, presetPreview, macros, profiles, panels
+        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, presetPreview, autoToolPanels, macros, profiles, panels
     }
 
     /// Les anciennes configurations n'ont pas de « macros » : on tolère.
@@ -86,6 +88,7 @@ public struct Config: Codable, Equatable, Sendable {
         hideDelay = try c.decode(TimeInterval.self, forKey: .hideDelay)
         pauseWhenResolveRuns = try c.decode(Bool.self, forKey: .pauseWhenResolveRuns)
         presetPreview = try c.decodeIfPresent(Bool.self, forKey: .presetPreview) ?? false
+        autoToolPanels = try c.decodeIfPresent(Bool.self, forKey: .autoToolPanels) ?? true
         macros = try c.decodeIfPresent([String: [String]].self, forKey: .macros) ?? [:]
         profiles = try c.decode([Profile].self, forKey: .profiles)
         panels = try c.decodeIfPresent([PanelDef].self, forKey: .panels)

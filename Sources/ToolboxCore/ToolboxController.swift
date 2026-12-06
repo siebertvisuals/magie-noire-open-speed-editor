@@ -26,6 +26,10 @@ public final class ToolboxController {
     public private(set) var lastUsed: [Int]
     public private(set) var values: [String: Double] = [:]
     public private(set) var module = "unknown"
+    public private(set) var tool = "none"
+    public private(set) var ranges: [String: ClosedRange<Double>] = [:]
+    /// Appelé quand l'outil de développement change (« loupe », « crop », « masking »…).
+    @ObservationIgnored public var onToolChange: (String) -> Void = { _ in }
     /// Valeur du curseur actif avant le premier cran de cette session de réglage.
     public private(set) var origin: Double?
     public var fine = false
@@ -65,7 +69,15 @@ public final class ToolboxController {
     // MARK: État dérivé
 
     public var activeGroup: ParamGroup { groups[groupIndex] }
-    public var activeParam: Param { activeGroup.params[paramIndex] }
+    public var activeParam: Param { effective(activeGroup.params[paramIndex]) }
+
+    /// Les réglages locaux (masques) prennent les bornes données par Lightroom : pas et affichage suivent.
+    public func effective(_ p: Param) -> Param {
+        guard p.id.hasPrefix("local_"), let r = ranges[p.id], r.upperBound > r.lowerBound, p.max > p.min else { return p }
+        let scale = (r.upperBound - r.lowerBound) / (p.max - p.min)
+        let span = r.upperBound - r.lowerBound
+        return Param(p.id, p.name, r.lowerBound, r.upperBound, step: p.step * scale, decimals: span <= 20 ? 2 : (span <= 200 ? p.decimals : 0))
+    }
     public var inDevelop: Bool { module == "develop" }
     public var isChoosing: Bool { if case .choosing = mode { true } else { false } }
 
@@ -212,6 +224,12 @@ public final class ToolboxController {
 
     public func receive(_ message: PluginMessage) {
         switch message {
+        case .range(let id, let lo, let hi):
+            if hi > lo { ranges[id] = lo...hi }
+        case .tool(let t):
+            guard t != tool else { return }
+            tool = t
+            onToolChange(t)
         case .value(let id, let v):
             values[id] = v
         case .module(let m):

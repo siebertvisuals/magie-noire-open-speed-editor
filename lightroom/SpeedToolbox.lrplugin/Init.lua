@@ -21,6 +21,8 @@
 --   preset-commit / preset-cancel
 -- Messages envoyés spontanément :
 --   module <nom>             au changement de module (library, develop…)
+--   tool <nom>               outil de développement actif (loupe, crop, masking… ; none hors Développement)
+--   range <param> <min> <max>  bornes réelles d'un réglage (une fois par réglage)
 --   value <param> <v>        quand un réglage suivi change (souris comprise)
 --   error <texte>
 --
@@ -85,9 +87,34 @@ local function currentModule()
   return LrApplicationView.getCurrentModuleName() or 'unknown'
 end
 
+-- Les réglages locaux (masques) s'appellent « local_Exposure » ou « local_Exposure2012 »
+-- selon la version : on essaie les deux et on retient celui qui répond.
+local resolved = {}
+local rangeSent = {}
+
+local function resolve(id)
+  if resolved[id] then return resolved[id] end
+  local ok, v = LrTasks.pcall(LrDevelopController.getValue, id)
+  if ok and type(v) == 'number' then resolved[id] = id return id end
+  if string.sub(id, 1, 6) == 'local_' then
+    local alt = id .. '2012'
+    local ok2, v2 = LrTasks.pcall(LrDevelopController.getValue, alt)
+    if ok2 and type(v2) == 'number' then resolved[id] = alt return alt end
+  end
+  return id
+end
+
 local function pushValue(param)
-  local ok, v = LrTasks.pcall(LrDevelopController.getValue, param)
+  local real = resolve(param)
+  local ok, v = LrTasks.pcall(LrDevelopController.getValue, real)
   if ok and type(v) == 'number' then
+    if not rangeSent[param] then
+      local okr, lo, hi = LrTasks.pcall(LrDevelopController.getRange, real)
+      if okr and type(lo) == 'number' and type(hi) == 'number' then
+        rangeSent[param] = true
+        send(string.format('range %s %.6g %.6g', param, lo, hi))
+      end
+    end
     send(string.format('value %s %.6g', param, v))
   elseif not ok then
     send('error get ' .. param .. ' ' .. tostring(v))
@@ -355,20 +382,22 @@ local function handle(line)
     local delta = tonumber(b)
     if not delta then send('error bad-number ' .. tostring(b)) return end
     ST.watched[a] = true
-    local v = LrDevelopController.getValue(a) or 0
-    LrDevelopController.setValue(a, clamp(a, v + delta))
+    local real = resolve(a)
+    local v = LrDevelopController.getValue(real) or 0
+    LrDevelopController.setValue(real, clamp(real, v + delta))
     pushValue(a)
   elseif cmd == 'set' then
     if not inDevelop() then return end
     local v = tonumber(b)
     if not v then send('error bad-number ' .. tostring(b)) return end
     ST.watched[a] = true
-    LrDevelopController.setValue(a, clamp(a, v))
+    local real = resolve(a)
+    LrDevelopController.setValue(real, clamp(real, v))
     pushValue(a)
   elseif cmd == 'reset' then
     if not inDevelop() then return end
     ST.watched[a] = true
-    LrDevelopController.resetToDefault(a)
+    LrDevelopController.resetToDefault(resolve(a))
     pushValue(a)
   elseif cmd == 'do' then
     doAction(a, b)
@@ -450,6 +479,7 @@ local function start(plugin, reason)
         mode = 'send',
         onConnected = function()
           Trace.write('app connectée (événements)')
+          ST.lastTool = nil
           send('module ' .. currentModule())
         end,
         onClosed = function(socket)
@@ -482,6 +512,15 @@ local function start(plugin, reason)
         if m ~= lastModule then
           lastModule = m
           send('module ' .. m)
+        end
+        local tool = 'none'
+        if m == 'develop' then
+          local okt, t = LrTasks.pcall(LrDevelopController.getSelectedTool)
+          if okt and type(t) == 'string' then tool = t end
+        end
+        if tool ~= ST.lastTool then
+          ST.lastTool = tool
+          send('tool ' .. tool)
         end
         LrTasks.sleep(0.25)
       end

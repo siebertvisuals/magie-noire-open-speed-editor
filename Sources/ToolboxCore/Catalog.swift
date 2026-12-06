@@ -81,6 +81,35 @@ private func hslParams(_ kind: String, _ name: String) -> [Param] {
     return colors.map { Param("\(kind)Adjustment\($0.0)", "\(name) \($0.1)", -100, 100, step: 1) }
 }
 
+public extension Catalog {
+    /// Panneaux de l'outil Masques : mêmes noms et mêmes touches que les groupes de
+    /// développement, sur les réglages locaux du masque sélectionné.
+    static let masking: [ParamGroup] = [
+        ParamGroup("Lumière", key: .trimIn, [
+            Param("local_Exposure", "Exposition", -5, 5, step: 0.05, decimals: 2),
+            Param("local_Contrast", "Contraste", -100, 100, step: 1),
+            Param("local_Highlights", "Hautes lumières", -100, 100, step: 1),
+            Param("local_Shadows", "Ombres", -100, 100, step: 1),
+            Param("local_Whites", "Blancs", -100, 100, step: 1),
+            Param("local_Blacks", "Noirs", -100, 100, step: 1),
+        ]),
+        ParamGroup("Couleur", key: .trimOut, [
+            Param("local_Temperature", "Température", -100, 100, step: 1),
+            Param("local_Tint", "Teinte", -100, 100, step: 1),
+            Param("local_Saturation", "Saturation", -100, 100, step: 1),
+        ]),
+        ParamGroup("Présence", key: .slipSource, [
+            Param("local_Texture", "Texture", -100, 100, step: 1),
+            Param("local_Clarity", "Clarté", -100, 100, step: 1),
+            Param("local_Dehaze", "Voile", -100, 100, step: 1),
+        ]),
+        ParamGroup("Détail", key: .slipDestination, [
+            Param("local_Sharpness", "Netteté", -100, 100, step: 1),
+            Param("local_LuminanceNoise", "Bruit", -100, 100, step: 1),
+        ]),
+    ]
+}
+
 public enum Catalog {
     /// Tous les curseurs proposés pour composer un panneau, par rubrique.
     public static var known: [(String, [Param])] {

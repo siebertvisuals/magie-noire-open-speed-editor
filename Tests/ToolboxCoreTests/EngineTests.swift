@@ -518,3 +518,36 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     tap(e, .stopPlay, at: 5)
     #expect(e.grade == nil)
 }
+
+// MARK: Panneau selon l'outil
+
+@Test func panelFollowsTheLightroomTool() {
+    let (e, o) = lightroom()
+    var shown = 0
+    e.onPanelActivity = { shown += 1 }
+    e.receive(.tool("masking"))
+    #expect(e.panel.groups.first?.params.first?.id == "local_Exposure")
+    #expect(e.panelPinned)
+    #expect(shown >= 1)
+    // Les mêmes touches de groupe ouvrent les réglages locaux.
+    e.keyDown(.trimIn, at: 0)
+    #expect(o.sent.contains(.get("local_Exposure")))
+    e.keyUp(.trimIn, at: 0.5)
+
+    e.receive(.tool("crop"))
+    #expect(e.panel.groups.map(\.label) == ["Recadrage"])
+
+    e.receive(.tool("loupe"))
+    #expect(e.panel.groups == Catalog.develop)
+    #expect(!e.panelPinned)
+}
+
+@Test func localRangesScaleStepsAndDisplay() {
+    let c = ToolboxController(groups: Catalog.masking)
+    c.receive(.range("local_Exposure", -4, 4))
+    let p = c.effective(Catalog.masking[0].params[0])
+    #expect(p.min == -4 && p.max == 4)
+    #expect(abs(p.step - 0.04) < 1e-9)
+    #expect(PluginMessage(line: "range local_Contrast -100 100") == .range("local_Contrast", -100, 100))
+    #expect(PluginMessage(line: "tool masking") == .tool("masking"))
+}
