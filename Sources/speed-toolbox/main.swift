@@ -6,6 +6,7 @@
 // (~/Library/Application Support/SpeedToolbox/config.json).
 
 import AppKit
+import ServiceManagement
 import SwiftUI
 import LightroomKit
 import SpeedEditorKit
@@ -246,6 +247,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    @objc func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
+            else { try SMAppService.mainApp.register() }
+            showToast(SMAppService.mainApp.status == .enabled ? "Démarrage automatique activé" : "Démarrage automatique désactivé")
+        } catch {
+            showToast("Démarrage automatique impossible : \(error.localizedDescription)")
+        }
+        refreshMenu()
+    }
+
     @objc func openConfig() {
         NSWorkspace.shared.open(Self.configURL)
     }
@@ -484,6 +496,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !configProblems.isEmpty { info("Configuration : \(configProblems.count) problème(s)") }
         menu.addItem(.separator())
         info("Tenir FULL VIEW : carte des touches")
+        if Bundle.main.bundlePath.hasSuffix(".app") {
+            let item = NSMenuItem(title: "Lancer à l'ouverture de session", action: #selector(toggleLogin), keyEquivalent: "")
+            item.target = self
+            item.state = SMAppService.mainApp.status == .enabled ? .on : .off
+            menu.addItem(item)
+        }
         command("Réglages…", #selector(openSettings), ",")
         command("Ajouter les nouveautés par défaut", #selector(addDefaults))
         command("Ouvrir le fichier de configuration", #selector(openConfig))

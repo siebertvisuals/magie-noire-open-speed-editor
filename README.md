@@ -73,3 +73,14 @@ DaVinci Resolve doit être fermé : un seul logiciel peut tenir l'appareil.
   - le lancer (inertie) n'a pas été refait : le premier test l'avait capté, la molette ralentit seule en ~0,8 s.
 - Juste après le passage en mode relatif, le premier rapport est une valeur résiduelle (26 646, puis -720) : à ignorer.
 - Appui sur la molette (2026-12-06, sonde en mode relatif puis absolu, 3 appuis chacun) : **aucun rapport de touche ni rapport inconnu**. Seuls de petits décalages de position (16 à 160 sur ~4096 par demi-tour) apparaissent en mode absolu, vraisemblablement l'appui qui fait bouger la molette. Le clic n'est donc pas exploitable ; les rôles « valider » et « réinitialiser » restent sur des touches. `se-probe --jog-mode 0|1|2|3` permet de refaire l'essai.
+
+## App installable
+
+`scripts/make-app.sh` fabrique `build/SpeedToolbox.app` (icône dans la barre de menus, pas d'icône dans le Dock) ;
+`scripts/make-app.sh --install` la copie aussi dans `~/Applications`. Une fois lancée, le menu propose
+« Lancer à l'ouverture de session ».
+
+Signature : sans identité de signature, la signature est « ad hoc » et macOS redemande l'autorisation
+Accessibilité après chaque nouvelle compilation. Pour la garder, créer une fois un certificat de signature
+de code nommé « Speed Toolbox Local » (Trousseau d'accès › Assistant de certification › Créer un certificat,
+type « Signature de code ») : le script l'utilise automatiquement.
