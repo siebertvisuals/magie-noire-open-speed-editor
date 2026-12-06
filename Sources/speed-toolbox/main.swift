@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var toastPanel: OverlayPanel<ToastView>!
     let toastModel = ToastModel()
     let hoverMap = HoverMap()
+    let presetHover = HoverMap()
     var lastMouse = NSPoint.zero
     var settingsWindow: NSWindow?
     lazy var settingsModel = SettingsModel(config: engine.config)
@@ -55,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel = OverlayPanel(PanelView(c: engine.panel, hover: hoverMap))
         menuPanel = OverlayPanel(QuickMenuView(engine: engine))
         keyMapPanel = OverlayPanel(KeyMapView(engine: engine))
-        presetPanel = OverlayPanel(PresetBrowserView(engine: engine))
+        presetPanel = OverlayPanel(PresetBrowserView(engine: engine, hover: presetHover))
         toastPanel = OverlayPanel(ToastView(model: toastModel))
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
@@ -352,6 +353,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let m = NSEvent.mouseLocation
         guard m != lastMouse else { return }
         lastMouse = m
+        if presetPanel.isShown, engine.presets != nil {
+            let pf = presetPanel.panel.frame
+            if pf.contains(m) {
+                let p = CGPoint(x: m.x - pf.minX, y: pf.maxY - m.y)
+                if let row = presetHover.rows.first(where: { $0.value.contains(p) })?.key { engine.hoverPreset(row) }
+            }
+            return
+        }
         let f = panel.panel.frame
         guard panel.isShown, engine.panel.inDevelop, !engine.panel.isChoosing, f.contains(m) else { return }
         let p = CGPoint(x: m.x - f.minX, y: f.maxY - m.y)

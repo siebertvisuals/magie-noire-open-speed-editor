@@ -225,6 +225,16 @@ public final class Engine {
         handle(detector.tick(at: t))
     }
 
+    /// Survol à la souris d'une ligne du parcours des préréglages : elle passe en surbrillance
+    /// (et s'applique en aperçu si l'aperçu en direct est activé).
+    public func hoverPreset(_ row: Int) {
+        guard var p = presets, !p.loading, row >= 0, row <= p.names.count, row != p.highlight else { return }
+        p.highlight = row
+        presets = p
+        if p.preview { send(.presetPreview(row)) }
+        onOverlayChange()
+    }
+
     public func wheel(_ steps: Int) {
         guard steps != 0, !suspended else { return }
         if var p = presets {

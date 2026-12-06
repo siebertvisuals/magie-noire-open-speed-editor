@@ -402,3 +402,17 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(engine.panel.groups.last?.label == "Mon panneau")
     #expect(engine.panel.groupIndex(named: "Mon panneau") == Catalog.develop.count)
 }
+
+@Test func hoveringAPresetRowHighlightsItAndPreviewsOnlyWhenEnabled() {
+    let (e, o) = lightroomWithPresets(preview: false)
+    e.hoverPreset(2)
+    #expect(e.presets?.highlight == 2)
+    #expect(o.sent.isEmpty)
+    e.hoverPreset(99)
+    #expect(e.presets?.highlight == 2)
+
+    let (p, op) = lightroomWithPresets(preview: true)
+    p.hoverPreset(3)
+    #expect(p.presets?.highlight == 3)
+    #expect(op.sent == [.presetPreview(3)])
+}

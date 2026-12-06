@@ -129,6 +129,7 @@ struct QuickMenuView: View {
 
 struct PresetBrowserView: View {
     let engine: Engine
+    let hover: HoverMap
     private let visible = 9
 
     var body: some View {
@@ -154,9 +155,11 @@ struct PresetBrowserView: View {
                                 .padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 30)
                                 .background(RoundedRectangle(cornerRadius: 8).fill(i == p.highlight ? blue : Color.clear))
                                 .foregroundStyle(i == p.highlight ? Color.white : Color(white: 0.84))
+                                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("presets")) }) { hover.rows[i] = $0 }
+                                .onDisappear { hover.rows[i] = nil }
                         }
                     }
-                    Text("Molette : parcourir · \(p.applyKey?.label ?? "(aucune touche)") : appliquer · \(p.opener?.label ?? "touche") ou ESC : fermer")
+                    Text("Molette ou souris : parcourir · \(p.applyKey?.label ?? "(aucune touche)") : appliquer · \(p.opener?.label ?? "touche") ou ESC : fermer")
                         .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
                         .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
                 }
@@ -164,6 +167,7 @@ struct PresetBrowserView: View {
                 .frame(width: 360)
                 .background(RoundedRectangle(cornerRadius: 14).fill(surface))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(stroke))
+                .coordinateSpace(name: "presets")
             } else {
                 Color.clear.frame(width: 1, height: 1)
             }
