@@ -13,6 +13,9 @@ import SpeedEditorKit
 setvbuf(stdout, nil, _IOLBF, 0)
 
 let args = CommandLine.arguments
+/// --jog-mode 0|1|2|3 : mode de la molette au départ (0 relatif, 1 absolu, 2 relatif bis, 3 absolu zone morte).
+var startMode: JogMode = .relative
+if let i = args.firstIndex(of: "--jog-mode"), i + 1 < args.count, let n = UInt8(args[i + 1]), let m = JogMode(rawValue: n) { startMode = m }
 var runFor: TimeInterval? = nil
 if let i = args.firstIndex(of: "--seconds"), i + 1 < args.count, let s = TimeInterval(args[i + 1]) { runFor = s }
 
@@ -36,7 +39,7 @@ func authenticate() {
     do {
         let timeout = try session.authenticate()
         log("Authentifié. Nouvelle authentification demandée dans \(Int(timeout)) s.")
-        try session.setJogMode(.relative)
+        try session.setJogMode(startMode)
         try session.setJogLEDs(.shuttle)
         try session.setLEDs([])
         reauthTimer?.invalidate()

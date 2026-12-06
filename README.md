@@ -72,3 +72,4 @@ DaVinci Resolve doit être fermé : un seul logiciel peut tenir l'appareil.
   - en tournant lentement dans un sens, des pas isolés dans l'autre sens (-360 ×66 sur un tour à droite) : il faudra une hystérésis (ne changer de sens qu'après 2 pas ou plus) ;
   - le lancer (inertie) n'a pas été refait : le premier test l'avait capté, la molette ralentit seule en ~0,8 s.
 - Juste après le passage en mode relatif, le premier rapport est une valeur résiduelle (26 646, puis -720) : à ignorer.
+- Appui sur la molette (2026-12-06, sonde en mode relatif puis absolu, 3 appuis chacun) : **aucun rapport de touche ni rapport inconnu**. Seuls de petits décalages de position (16 à 160 sur ~4096 par demi-tour) apparaissent en mode absolu, vraisemblablement l'appui qui fait bouger la molette. Le clic n'est donc pas exploitable ; les rôles « valider » et « réinitialiser » restent sur des touches. `se-probe --jog-mode 0|1|2|3` permet de refaire l'essai.
