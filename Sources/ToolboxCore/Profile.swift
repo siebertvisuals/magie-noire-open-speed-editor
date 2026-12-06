@@ -186,8 +186,8 @@ public extension Config {
                 "SNAP": b("group:Étalonnage"),
                 "SPLIT": b("group:Courbe"),
                 "TRANS": b("group:Recadrage"),
-                "VIDEO ONLY": b("lr:rotate-left"),
-                "AUDIO ONLY": b("lr:rotate-right"),
+                "VIDEO ONLY": b("key:⌘[ | Pivoter à gauche"),
+                "AUDIO ONLY": b("key:⌘] | Pivoter à droite"),
             ],
             combos: [
                 Combo(held: "SYNC BIN", key: "CAM 8", action: ActionSpec("key:⇧⌘V | Coller les réglages")!),

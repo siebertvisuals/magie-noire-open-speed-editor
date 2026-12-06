@@ -48,7 +48,7 @@ private let suggestions: [(String, [(String, String)])] = [
     ]),
     ("Lightroom : réglages", [
         ("Réglages auto", "lr:autotone"), ("Tout réinitialiser", "lr:reset-all"),
-        ("Pivoter à gauche", "lr:rotate-left"), ("Pivoter à droite", "lr:rotate-right"),
+        ("Pivoter à gauche", "key:⌘["), ("Pivoter à droite", "key:⌘]"),
         ("Outil Recadrage", "lr:tool crop"), ("Outil Masques", "lr:tool masking"), ("Outil Retouche", "lr:tool dust"),
     ]),
     ("Panneau et molette", [

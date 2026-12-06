@@ -126,10 +126,6 @@ local function doAction(action, arg)
     LrSelection.nextPhoto()
   elseif action == 'previous' then
     LrSelection.previousPhoto()
-  elseif action == 'rotate-left' then
-    LrSelection.rotateLeft()
-  elseif action == 'rotate-right' then
-    LrSelection.rotateRight()
   elseif action == 'module' then
     LrApplicationView.switchToModule(arg)
   elseif action == 'toggle-module' then
@@ -259,6 +255,15 @@ local function handle(line)
   end
 end
 
+-- Chaque socket se relance lui-même (socket:reconnect()). Ne JAMAIS fermer un
+-- socket avec close() depuis la boucle : la fermeture attend la fin de
+-- l'écoute (jusqu'à 10 s) et fige toute l'interface de Lightroom.
+local function rebindOnLoss(socket, err)
+  if ST.running and (err == nil or err == 'timeout' or err == 'closed') then
+    pcall(function() socket:reconnect() end)
+  end
+end
+
 local function start(plugin, reason)
   ST.running = false
   local myGeneration = (tonumber(P.generation) or 0) + 1
@@ -275,62 +280,52 @@ local function start(plugin, reason)
     ST.running = true
 
     local ok, err = LrTasks.pcall(LrFunctionContext.callWithContext, 'SpeedToolbox', function(context)
-      local receiver = nil
-      -- Quand l'app part (ou en cas d'erreur), les deux ports sont refermés puis
-      -- rouverts par la boucle ci-dessous : reconnect() depuis un rappel
-      -- laissait parfois le port des commandes fermé.
-      local needRebind = false
+      setStatus('ouverture du port ' .. COMMAND_PORT)
+      local receiver = LrSocket.bind {
+        functionContext = context,
+        plugin = plugin,
+        port = COMMAND_PORT,
+        mode = 'receive',
+        onConnected = function()
+          P.appConnected = true
+          Trace.write('app connectée (commandes)')
+        end,
+        onMessage = function(_, message)
+          local ok, err = LrTasks.pcall(handle, message)
+          if not ok then send('error ' .. tostring(err)) end
+        end,
+        onClosed = function(socket)
+          P.appConnected = false
+          Trace.write('app partie (commandes)')
+          rebindOnLoss(socket, nil)
+        end,
+        onError = function(socket, err)
+          if err ~= 'timeout' then Trace.write('erreur socket commandes : ' .. tostring(err)) end
+          rebindOnLoss(socket, err)
+        end,
+      }
+      Trace.write('port ' .. COMMAND_PORT .. ' ouvert')
 
-      local function openSockets()
-        setStatus('ouverture du port ' .. COMMAND_PORT)
-        receiver = LrSocket.bind {
-          functionContext = context,
-          plugin = plugin,
-          port = COMMAND_PORT,
-          mode = 'receive',
-          onConnected = function()
-            P.appConnected = true
-            Trace.write('app connectée (commandes)')
-          end,
-          onMessage = function(_, message)
-            local ok, err = LrTasks.pcall(handle, message)
-            if not ok then send('error ' .. tostring(err)) end
-          end,
-          onClosed = function()
-            P.appConnected = false
-            Trace.write('app partie (commandes)')
-            needRebind = true
-          end,
-          onError = function(_, err)
-            Trace.write('erreur socket commandes : ' .. tostring(err))
-            needRebind = true
-          end,
-        }
-        Trace.write('port ' .. COMMAND_PORT .. ' ouvert')
-
-        setStatus('ouverture du port ' .. EVENT_PORT)
-        ST.sender = LrSocket.bind {
-          functionContext = context,
-          plugin = plugin,
-          port = EVENT_PORT,
-          mode = 'send',
-          onConnected = function()
-            Trace.write('app connectée (événements)')
-            send('module ' .. currentModule())
-          end,
-          onClosed = function()
-            Trace.write('app partie (événements)')
-            needRebind = true
-          end,
-          onError = function(_, err)
-            Trace.write('erreur socket événements : ' .. tostring(err))
-            needRebind = true
-          end,
-        }
-        Trace.write('port ' .. EVENT_PORT .. ' ouvert')
-      end
-
-      openSockets()
+      setStatus('ouverture du port ' .. EVENT_PORT)
+      ST.sender = LrSocket.bind {
+        functionContext = context,
+        plugin = plugin,
+        port = EVENT_PORT,
+        mode = 'send',
+        onConnected = function()
+          Trace.write('app connectée (événements)')
+          send('module ' .. currentModule())
+        end,
+        onClosed = function(socket)
+          Trace.write('app partie (événements)')
+          rebindOnLoss(socket, nil)
+        end,
+        onError = function(socket, err)
+          if err ~= 'timeout' then Trace.write('erreur socket événements : ' .. tostring(err)) end
+          rebindOnLoss(socket, err)
+        end,
+      }
+      Trace.write('port ' .. EVENT_PORT .. ' ouvert')
 
       setStatus('observateur des réglages')
       LrDevelopController.addAdjustmentChangeObserver(context, ST, function()
@@ -347,18 +342,6 @@ local function start(plugin, reason)
           lastBeat = now
           P.heartbeat = now
         end
-        if needRebind then
-          needRebind = false
-          ST.sender = nil
-          pcall(function() receiver:close() end)
-          LrTasks.sleep(0.4)
-          if ST.running and P.generation == myGeneration then
-            openSockets()
-            lastModule = nil -- l'app qui revient reçoit le module courant
-            setStatus('en écoute')
-            Trace.write('ports rouverts')
-          end
-        end
         local m = currentModule()
         if m ~= lastModule then
           lastModule = m
@@ -368,7 +351,7 @@ local function start(plugin, reason)
       end
 
       ST.sender = nil
-      pcall(function() receiver:close() end)
+      receiver:close()
       if P.generation == myGeneration then setStatus('arrêté') end
       Trace.write('serveur arrêté (génération ' .. myGeneration .. ')')
     end)

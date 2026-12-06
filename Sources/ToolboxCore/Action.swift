@@ -160,8 +160,6 @@ public enum Action: Equatable, Sendable {
         case "tool":
             return ["crop": "Recadrage", "masking": "Masques", "loupe": "Loupe", "dust": "Retouche", "redeye": "Yeux rouges"][a] ?? a
         case "reset-all": return "Tout réinitialiser"
-        case "rotate-left": return "Pivoter à gauche"
-        case "rotate-right": return "Pivoter à droite"
         default: return c
         }
     }
