@@ -12,8 +12,8 @@ final class OverlayPanel<Content: View> {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
                         styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         panel.isFloatingPanel = true
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.level = .screenSaver
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
@@ -43,6 +43,7 @@ final class OverlayPanel<Content: View> {
         panel.setFrame(NSRect(origin: o, size: size), display: true)
         panel.alphaValue = 1
         panel.orderFrontRegardless()
+        panel.level = .screenSaver
     }
 
     /// Garde le haut en place quand le contenu change de taille.
@@ -201,39 +202,17 @@ struct ToastView: View {
 struct KeyMapView: View {
     let engine: Engine
 
-    private let left: [[Key]] = [
-        [.escape, .syncBin, .audioLevel, .fullView],
-        [.transition, .split, .snap, .rippleDelete],
-        [.smartInsert, .append, .rippleOverwrite],
-        [.closeUp, .placeOnTop, .sourceOverwrite],
-        [.markIn, .markOut, .trimIn, .trimOut],
-        [.roll, .slipSource, .slipDestination, .transitionDuration],
-        [.cut, .dissolve, .smoothCut],
-    ]
-    private let middle: [[Key]] = [
-        [.source, .timeline],
-        [.cam7, .cam8, .cam9],
-        [.cam4, .cam5, .cam6],
-        [.cam1, .cam2, .cam3],
-        [.liveOverwrite, .videoOnly, .audioOnly],
-        [.stopPlay],
-    ]
-    private let right: [[Key]] = [[.shuttle, .jog, .scroll]]
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Carte des touches · \(engine.profile.name)").font(.system(size: 15, weight: .semibold))
                 Spacer()
                 Text("Relâchez FULL VIEW pour fermer").font(.system(size: 12)).foregroundStyle(Color(white: 0.56))
             }
-            HStack(alignment: .top, spacing: 18) {
-                block(left, width: 128)
-                block(middle, width: 118)
-                VStack(alignment: .leading, spacing: 10) {
-                    block(right, width: 118)
-                    legend
-                }
+            SpeedEditorLayout(scale: 0.9, wheel: { legend }) { key, size in
+                let d = engine.describe(key)
+                KeyCap(key: key, size: size, main: d.main, extra: d.extra,
+                       hold: engine.profile.binding(key)?.press?.action.isHold ?? false)
             }
             if !engine.profile.combos.isEmpty { combos }
         }
@@ -245,51 +224,19 @@ struct KeyMapView: View {
         .fixedSize()
     }
 
-    private func block(_ rows: [[Key]], width: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 6) {
-                    ForEach(row, id: \.rawValue) { k in cell(k, width: width) }
-                }
-            }
-        }
-    }
-
-    private func cell(_ k: Key, width: CGFloat) -> some View {
-        let d = engine.describe(k)
-        let free = d.main.isEmpty && d.extra == nil
-        let hold = engine.profile.binding(k)?.press?.action.isHold ?? false
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(k.label).font(.system(size: 9, design: .monospaced)).opacity(0.6)
-            Text(free ? "Libre" : d.main).font(.system(size: 11.5)).lineLimit(2)
-            if let e = d.extra { Text(e).font(.system(size: 9.5)).foregroundStyle(yellow.opacity(0.85)).lineLimit(2) }
-        }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .frame(width: width, alignment: .topLeading)
-        .frame(minHeight: 54, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 9).fill(free ? Color.clear : Color(white: 0.17)))
-        .overlay(RoundedRectangle(cornerRadius: 9)
-            .stroke(hold ? yellow : Color(white: 0.23), style: StrokeStyle(lineWidth: 1, dash: free ? [3] : [])))
-        .opacity(free ? 0.55 : 1)
-    }
-
     private var legend: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(engine.wheelRole.label).font(.system(size: 12, weight: .semibold))
-            HStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 3).stroke(yellow).frame(width: 14, height: 10)
-                Text("à tenir").font(.system(size: 11))
-            }
-            Text("×2 = double appui · long = appui long").font(.system(size: 11)).foregroundStyle(Color(white: 0.63))
+        VStack(spacing: 6) {
+            Text(engine.wheelRole.label).font(.system(size: 12, weight: .semibold)).multilineTextAlignment(.center)
+            Text("En jaune : double appui, appui long ou touche tenue. Contour jaune : à tenir.")
+                .font(.system(size: 10)).foregroundStyle(yellow.opacity(0.85)).multilineTextAlignment(.center)
         }
-        .padding(.top, 6)
     }
 
     private var combos: some View {
         let text = engine.profile.combos.map { "\($0.held) + \($0.key) : \($0.action.label)" }.joined(separator: "   ·   ")
         return Text("Combinaisons : " + text)
             .font(.system(size: 11)).foregroundStyle(Color(white: 0.7))
-            .frame(maxWidth: 760, alignment: .leading)
+            .frame(maxWidth: 1000, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

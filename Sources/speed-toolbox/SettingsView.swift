@@ -136,7 +136,7 @@ struct SettingsView: View {
             }
             .padding(10)
         }
-        .frame(minWidth: 860, minHeight: 600)
+        .frame(minWidth: 960, minHeight: 820)
     }
 
     // MARK: Touches
@@ -168,42 +168,55 @@ struct SettingsView: View {
                         model.edit { $0.profiles[profileIndex].apps = v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
                     }))
             }
-            Text("Appuyez sur une touche du Speed Editor pour aller à sa ligne (l'appareil ne déclenche rien tant que cette fenêtre est ouverte).")
+            Text("Cliquez une touche, ou appuyez dessus sur le Speed Editor (il ne déclenche rien tant que cette fenêtre est ouverte).")
                 .font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Text("Touche").frame(width: 110, alignment: .leading)
-                Text("Appui").frame(maxWidth: .infinity, alignment: .leading)
-                Text("Double appui").frame(maxWidth: .infinity, alignment: .leading)
-                Text("Appui long").frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .font(.caption.weight(.semibold)).padding(.horizontal, 6)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(Key.allCases, id: \.rawValue) { key in row(key).id(key.rawValue) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    SpeedEditorLayout(scale: 0.78, wheel: {
+                        Text("Molette").font(.system(size: 11)).foregroundStyle(Color(white: 0.5))
+                    }) { key, size in
+                        let b = model.config.profiles[profileIndex].keys[key.label]
+                        let extra = [b?.double.map { "×2 \($0.label)" }, b?.long.map { "long \($0.label)" }]
+                            .compactMap { $0 }.joined(separator: " · ")
+                        KeyCap(key: key, size: size, main: b?.press?.label ?? "", extra: extra.isEmpty ? nil : extra,
+                               hold: b?.press?.action.isHold ?? false, selected: model.selectedKey == key)
+                            .onTapGesture { model.selectedKey = key }
                     }
+                    .frame(maxWidth: .infinity)
+                    keyEditor
+                    combosSection
                 }
-                .onChange(of: model.selectedKey) { _, k in
-                    if let k { withAnimation { proxy.scrollTo(k.rawValue, anchor: .center) } }
-                }
+                .padding(.bottom, 8)
             }
-            .id(profileIndex)
-            combosSection
         }
     }
 
-    private func row(_ key: Key) -> some View {
-        let b = model.config.profiles[profileIndex].keys[key.label]
-        let selected = model.selectedKey == key
-        return HStack {
-            Text(key.label).font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .frame(width: 110, alignment: .leading)
-            ActionField(placeholder: "—", initial: b?.press?.text ?? "") { spec in setBinding(key) { $0.press = spec } }
-            ActionField(placeholder: "—", initial: b?.double?.text ?? "") { spec in setBinding(key) { $0.double = spec } }
-            ActionField(placeholder: "—", initial: b?.long?.text ?? "") { spec in setBinding(key) { $0.long = spec } }
+    @ViewBuilder private var keyEditor: some View {
+        if let key = model.selectedKey {
+            let b = model.config.profiles[profileIndex].keys[key.label]
+            VStack(alignment: .leading, spacing: 6) {
+                Text(key.label).font(.system(size: 13, weight: .semibold, design: .monospaced))
+                HStack(alignment: .top, spacing: 10) {
+                    editorField("Appui", b?.press) { spec in setBinding(key) { $0.press = spec } }
+                    editorField("Double appui", b?.double) { spec in setBinding(key) { $0.double = spec } }
+                    editorField("Appui long", b?.long) { spec in setBinding(key) { $0.long = spec } }
+                }
+            }
+            .id(key.rawValue)
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.12)))
+        } else {
+            Text("Cliquez une touche du dessin, ou appuyez dessus sur le Speed Editor, pour la configurer.")
+                .font(.callout).foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Color.accentColor.opacity(0.22) : Color.clear))
+    }
+
+    private func editorField(_ title: String, _ spec: ActionSpec?, _ commit: @escaping (ActionSpec?) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption.weight(.semibold))
+            ActionField(placeholder: "—", initial: spec?.text ?? "", commit: commit)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func setBinding(_ key: Key, _ change: (inout KeyBinding) -> Void) {

@@ -207,7 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             DispatchQueue.main.async { self?.settingsModel.selectedKey = key }
         }
         if settingsWindow == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 940, height: 700),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 840),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             w.title = "Speed Toolbox : réglages"
             w.contentView = NSHostingView(rootView: SettingsView(model: settingsModel))
@@ -315,6 +315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .keyDown(let code):
             guard let k = Key(rawValue: code) else { return }
             stepper.reset()
+            log("touche \(k.label) · profil \(engine.profile.name)")
             engine.keyDown(k, at: now)
         case .keyUp(let code):
             guard let k = Key(rawValue: code) else { return }

@@ -374,3 +374,16 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(merged.profiles[0].keys["CAM 3"]?.press?.action == .lightroom("reject"))
     #expect(merged.addingMissingDefaults().added == 0)
 }
+
+@Test func everyCatalogGroupOpensFromItsDefaultKey() {
+    let (e, o) = lightroom()
+    for g in Catalog.develop {
+        o.sent.removeAll()
+        e.keyDown(g.key, at: 0)
+        #expect(e.panel.isChoosing, "\(g.label) : \(g.key.label) n'ouvre pas le groupe")
+        #expect(o.sent == g.params.map { .get($0.id) })
+        e.keyUp(g.key, at: 0.2)
+        #expect(!e.panel.isChoosing)
+        #expect(e.panel.activeGroup.label == g.label)
+    }
+}
