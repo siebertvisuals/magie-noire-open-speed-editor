@@ -190,7 +190,7 @@ public final class ToolboxController {
             module = m
             pendingSteps = 0
             if inDevelop { requestValues(of: shownGroupIndex) }
-        case .pong, .error, .unknown:
+        case .pong, .error, .unknown, .presets:
             break
         }
     }

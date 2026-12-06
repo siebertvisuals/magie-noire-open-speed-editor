@@ -18,6 +18,12 @@ public enum PluginCommand: Equatable, Sendable {
     case reset(String)
     /// Action ponctuelle du plugin : « rating 3 », « pick », « next »…
     case action(String)
+    /// Demande la liste des préréglages et fige les réglages d'origine de la photo.
+    case presetsList
+    /// 0 = réglages d'origine, n = n-ième préréglage de la liste (aperçu en direct).
+    case presetPreview(Int)
+    case presetCommit
+    case presetCancel
 
     public var line: String {
         switch self {
@@ -28,6 +34,10 @@ public enum PluginCommand: Equatable, Sendable {
         case .set(let p, let v): "set \(p) \(format(v))"
         case .reset(let p): "reset \(p)"
         case .action(let a): "do \(a)"
+        case .presetsList: "presets"
+        case .presetPreview(let n): "preset-preview \(n)"
+        case .presetCommit: "preset-commit"
+        case .presetCancel: "preset-cancel"
         }
     }
 }
@@ -38,10 +48,16 @@ public enum PluginMessage: Equatable, Sendable {
     case module(String)
     case value(String, Double)
     case error(String)
+    /// Noms des préréglages, séparés par des tabulations dans la ligne.
+    case presets([String])
     case unknown(String)
 
     public init(line raw: String) {
         let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if line == "presets" || line.hasPrefix("presets\t") {
+            self = .presets(line.split(separator: "\t", omittingEmptySubsequences: false).dropFirst().map(String.init))
+            return
+        }
         let parts = line.split(separator: " ", maxSplits: 2).map(String.init)
         switch parts.first {
         case "pong":

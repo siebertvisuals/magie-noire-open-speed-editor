@@ -67,5 +67,27 @@ public enum Catalog {
             Param("LuminanceSmoothing", "Bruit", 0, 100, step: 1),
             Param("PostCropVignetteAmount", "Vignetage", -100, 100, step: 1),
         ]),
+        // Étalonnage des couleurs : teinte 0…360, saturation 0…100 par zone.
+        ParamGroup("Étalonnage", key: .snap, [
+            Param("SplitToningShadowHue", "Ombres : teinte", 0, 360, step: 2),
+            Param("SplitToningShadowSaturation", "Ombres : saturation", 0, 100, step: 1),
+            Param("ColorGradeMidtoneHue", "Moyens : teinte", 0, 360, step: 2),
+            Param("ColorGradeMidtoneSat", "Moyens : saturation", 0, 100, step: 1),
+            Param("SplitToningHighlightHue", "Lumières : teinte", 0, 360, step: 2),
+            Param("SplitToningHighlightSaturation", "Lumières : saturation", 0, 100, step: 1),
+            Param("SplitToningBalance", "Balance", -100, 100, step: 1),
+            Param("ColorGradeBlending", "Fusion", 0, 100, step: 1),
+        ]),
+        // Courbe des tonalités : la courbe par zones. Les points de la courbe
+        // ne sont pas exposés par le SDK de Lightroom.
+        ParamGroup("Courbe", key: .split, [
+            Param("ParametricHighlights", "Hautes lumières", -100, 100, step: 1),
+            Param("ParametricLights", "Lumières", -100, 100, step: 1),
+            Param("ParametricDarks", "Tons sombres", -100, 100, step: 1),
+            Param("ParametricShadows", "Ombres", -100, 100, step: 1),
+        ]),
+        ParamGroup("Recadrage", key: .transition, [
+            Param("CropAngle", "Angle", -45, 45, step: 0.1, decimals: 1),
+        ]),
     ]
 }

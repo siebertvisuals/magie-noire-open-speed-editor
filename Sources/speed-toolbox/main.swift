@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var panel: OverlayPanel<PanelView>!
     var menuPanel: OverlayPanel<QuickMenuView>!
     var keyMapPanel: OverlayPanel<KeyMapView>!
+    var presetPanel: OverlayPanel<PresetBrowserView>!
     var toastPanel: OverlayPanel<ToastView>!
     let toastModel = ToastModel()
     var settingsWindow: NSWindow?
@@ -52,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel = OverlayPanel(PanelView(c: engine.panel))
         menuPanel = OverlayPanel(QuickMenuView(engine: engine))
         keyMapPanel = OverlayPanel(KeyMapView(engine: engine))
+        presetPanel = OverlayPanel(PresetBrowserView(engine: engine))
         toastPanel = OverlayPanel(ToastView(model: toastModel))
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
@@ -96,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             case .module(let m): log("Lightroom : module \(m)")
             default: break
             }
-            engine.panel.receive(msg)
+            engine.receive(msg)
             if case .module = msg { refreshMenu(); panel.relayout() }
         }
 
@@ -221,6 +223,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         engine.suspended = false
+    }
+
+    @objc func addDefaults() {
+        let (merged, added) = engine.config.addingMissingDefaults()
+        guard added > 0 else { showToast("Rien à ajouter : tout est déjà là"); return }
+        do {
+            try merged.save(to: Self.configURL)
+            loadConfig()
+            showToast("\(added) réglage(s) par défaut ajouté(s)")
+        } catch {
+            showToast("Enregistrement impossible : \(error.localizedDescription)")
+        }
     }
 
     @objc func openConfig() {
@@ -353,6 +367,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             } else {
                 menuPanel.hide()
             }
+            if engine.presets != nil {
+                if presetPanel.isShown { presetPanel.relayout() } else { presetPanel.show(.nearMouse) }
+            } else {
+                presetPanel.hide()
+            }
             if engine.keyMapVisible {
                 if !keyMapPanel.isShown { keyMapPanel.show(.center) }
             } else {
@@ -414,6 +433,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(.separator())
         info("Tenir FULL VIEW : carte des touches")
         command("Réglages…", #selector(openSettings), ",")
+        command("Ajouter les nouveautés par défaut", #selector(addDefaults))
         command("Ouvrir le fichier de configuration", #selector(openConfig))
         command("Recharger la configuration", #selector(reloadConfig), "r")
         menu.addItem(.separator())

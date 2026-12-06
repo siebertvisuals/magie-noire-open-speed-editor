@@ -103,6 +103,23 @@ public struct Config: Codable, Equatable, Sendable {
         return out
     }
 
+    /// Après une mise à jour : ajoute les touches, menus et macros des réglages par
+    /// défaut qui manquent, sans toucher à ce que l'utilisateur a réglé.
+    public func addingMissingDefaults(from defaults: Config = .defaults) -> (config: Config, added: Int) {
+        var out = self
+        var added = 0
+        for d in defaults.profiles {
+            guard let i = out.profiles.firstIndex(where: { $0.name == d.name }) else { continue }
+            for (k, b) in d.keys where out.profiles[i].keys[k] == nil { out.profiles[i].keys[k] = b; added += 1 }
+            for (k, m) in d.menus where out.profiles[i].menus[k] == nil { out.profiles[i].menus[k] = m; added += 1 }
+            for c in d.combos where !out.profiles[i].combos.contains(where: { $0.held == c.held && $0.key == c.key }) {
+                out.profiles[i].combos.append(c); added += 1
+            }
+        }
+        for (k, m) in defaults.macros where out.macros[k] == nil { out.macros[k] = m; added += 1 }
+        return (out, added)
+    }
+
     public static func load(from url: URL) throws -> Config {
         try JSONDecoder().decode(Config.self, from: Data(contentsOf: url))
     }
@@ -157,6 +174,7 @@ public extension Config {
                 "CAM 7": b("lr:reject"),
                 "CAM 8": b("key:⇧⌘C | Copier les réglages"),
                 "CAM 9": b("menu:lightroom"),
+                "DIS": b("presets"),
                 "STOP/PLAY": b("panel"),
                 "SOURCE": b("lr:previous"),
                 "TIMELINE": b("lr:next"),
@@ -165,6 +183,11 @@ public extension Config {
                 "SCRL": b("wheel:scroll"),
                 "TRANS DUR": b("profile:next"),
                 "LIVE O/WR": b("wheelhold:navigate"),
+                "SNAP": b("group:Étalonnage"),
+                "SPLIT": b("group:Courbe"),
+                "TRANS": b("group:Recadrage"),
+                "VIDEO ONLY": b("lr:rotate-left"),
+                "AUDIO ONLY": b("lr:rotate-right"),
             ],
             combos: [
                 Combo(held: "SYNC BIN", key: "CAM 8", action: ActionSpec("key:⇧⌘V | Coller les réglages")!),

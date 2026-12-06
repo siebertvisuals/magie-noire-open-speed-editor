@@ -48,12 +48,15 @@ private let suggestions: [(String, [(String, String)])] = [
     ]),
     ("Lightroom : réglages", [
         ("Réglages auto", "lr:autotone"), ("Tout réinitialiser", "lr:reset-all"),
+        ("Pivoter à gauche", "lr:rotate-left"), ("Pivoter à droite", "lr:rotate-right"),
         ("Outil Recadrage", "lr:tool crop"), ("Outil Masques", "lr:tool masking"), ("Outil Retouche", "lr:tool dust"),
     ]),
     ("Panneau et molette", [
         ("Réinitialiser le curseur", "reset"), ("Valeur d'avant", "origin"), ("Annuler / fermer", "escape"),
         ("Précis (tenir)", "fine"), ("Groupe Lumière (tenir)", "group:Lumière"), ("Groupe Couleur (tenir)", "group:Couleur"),
         ("Groupe Présence (tenir)", "group:Présence"), ("Groupe Détail (tenir)", "group:Détail"),
+        ("Groupe Étalonnage (tenir)", "group:Étalonnage"), ("Groupe Courbe (tenir)", "group:Courbe"),
+        ("Groupe Recadrage (tenir)", "group:Recadrage"), ("Préréglages (aperçu)", "presets"),
         ("Molette : réglage", "wheel:adjust"), ("Molette : navigation", "wheel:navigate"), ("Molette : défilement", "wheel:scroll"),
         ("Navigation (tenir)", "wheelhold:navigate"), ("Panneau épinglé", "panel"),
     ]),

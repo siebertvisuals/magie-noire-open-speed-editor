@@ -13,6 +13,9 @@
 --   set <param> <v>          → value <param> <v>
 --   reset <param>            → value <param> <v>
 --   do <action> [arg]       → done <action>   (voir doAction)
+--   presets                  → presets\t<nom>\t<nom>…   (fige les réglages d'origine)
+--   preset-preview <n>       aperçu du préréglage n (0 = origine)
+--   preset-commit / preset-cancel
 -- Messages envoyés spontanément :
 --   module <nom>             au changement de module (library, develop…)
 --   value <param> <v>        quand un réglage suivi change (souris comprise)
@@ -32,6 +35,7 @@ local LrApplicationView = import 'LrApplicationView'
 local LrPathUtils = import 'LrPathUtils'
 local LrPrefs = import 'LrPrefs'
 local LrSelection = import 'LrSelection'
+local LrApplication = import 'LrApplication'
 
 local P = LrPrefs.prefsForPlugin()
 local ST = { running = false, sender = nil, watched = {} }
@@ -122,6 +126,10 @@ local function doAction(action, arg)
     LrSelection.nextPhoto()
   elseif action == 'previous' then
     LrSelection.previousPhoto()
+  elseif action == 'rotate-left' then
+    LrSelection.rotateLeft()
+  elseif action == 'rotate-right' then
+    LrSelection.rotateRight()
   elseif action == 'module' then
     LrApplicationView.switchToModule(arg)
   elseif action == 'toggle-module' then
@@ -141,6 +149,67 @@ local function doAction(action, arg)
     return
   end
   send('done ' .. action)
+end
+
+-- Préréglages avec aperçu : on applique le préréglage sur la photo et on
+-- repart des réglages d'origine à chaque changement ; annuler les rétablit.
+local presetList = {}
+local originalSettings = nil
+local previewPhoto = nil
+local wantedPreview = nil -- numéro voulu (0 = origine) ; le dernier demandé gagne
+local previewWorker = false
+
+local function runPreviewWorker()
+  if previewWorker then return end
+  previewWorker = true
+  LrTasks.startAsyncTask(function()
+    local catalog = LrApplication.activeCatalog()
+    while wantedPreview ~= nil do
+      local want = wantedPreview
+      wantedPreview = nil
+      if previewPhoto and originalSettings then
+        local ok, err = LrTasks.pcall(function()
+          catalog:withWriteAccessDo('Speed Toolbox : aperçu de préréglage', function()
+            previewPhoto:applyDevelopSettings(originalSettings)
+            if want > 0 and presetList[want] then previewPhoto:applyDevelopPreset(presetList[want].preset) end
+          end)
+        end)
+        if not ok then Trace.write('aperçu impossible : ' .. tostring(err)) send('error preview ' .. tostring(err)) end
+      end
+    end
+    previewWorker = false
+  end)
+end
+
+local function beginPresets()
+  LrTasks.startAsyncTask(function()
+    if not inDevelop() then return end
+    local catalog = LrApplication.activeCatalog()
+    previewPhoto = catalog:getTargetPhoto()
+    if not previewPhoto then send('error no-photo') return end
+    originalSettings = previewPhoto:getDevelopSettings()
+    presetList = {}
+    local names = {}
+    for _, folder in ipairs(LrApplication.developPresetFolders()) do
+      for _, preset in ipairs(folder:getDevelopPresets()) do
+        table.insert(presetList, { preset = preset })
+        local name = (folder:getName() .. ' · ' .. preset:getName()):gsub('[\t\r\n]', ' ')
+        table.insert(names, name)
+      end
+    end
+    send('presets\t' .. table.concat(names, '\t'))
+  end)
+end
+
+local function previewPreset(n)
+  if not n then return end
+  wantedPreview = n
+  runPreviewWorker()
+end
+
+local function endPresets(keep)
+  if not keep then wantedPreview = 0 runPreviewWorker() end
+  -- Valider : le dernier aperçu demandé finit de s'appliquer, puis on garde.
 end
 
 local function handle(line)
@@ -177,14 +246,16 @@ local function handle(line)
     pushValue(a)
   elseif cmd == 'do' then
     doAction(a, b)
+  elseif cmd == 'presets' then
+    beginPresets()
+  elseif cmd == 'preset-preview' then
+    previewPreset(tonumber(a))
+  elseif cmd == 'preset-commit' then
+    endPresets(true)
+  elseif cmd == 'preset-cancel' then
+    endPresets(false)
   else
     send('error unknown-command ' .. cmd)
-  end
-end
-
-local function rebindOnLoss(socket, err)
-  if ST.running and (err == nil or err == 'timeout' or err == 'closed') then
-    socket:reconnect()
   end
 end
 
@@ -204,55 +275,62 @@ local function start(plugin, reason)
     ST.running = true
 
     local ok, err = LrTasks.pcall(LrFunctionContext.callWithContext, 'SpeedToolbox', function(context)
-      setStatus('ouverture du port ' .. COMMAND_PORT)
-      local receiver = LrSocket.bind {
-        functionContext = context,
-        plugin = plugin,
-        port = COMMAND_PORT,
-        mode = 'receive',
-        onConnected = function()
-          P.appConnected = true
-          Trace.write('app connectée (commandes)')
-        end,
-        onMessage = function(_, message)
-          local ok, err = LrTasks.pcall(handle, message)
-          if not ok then send('error ' .. tostring(err)) end
-        end,
-        onClosed = function(socket)
-          P.appConnected = false
-          rebindOnLoss(socket, nil)
-          -- Le socket d'envoi ne voit pas le départ de l'app : on le rouvre
-          -- aussi, sinon la prochaine app ne recevrait rien.
-          local sender = ST.sender
-          if sender and ST.running then
-            Trace.write('app partie : réouverture du port ' .. EVENT_PORT)
-            pcall(function() sender:reconnect() end)
-          end
-        end,
-        onError = function(socket, err)
-          Trace.write('erreur socket commandes : ' .. tostring(err))
-          rebindOnLoss(socket, err)
-        end,
-      }
-      Trace.write('port ' .. COMMAND_PORT .. ' ouvert')
+      local receiver = nil
+      -- Quand l'app part (ou en cas d'erreur), les deux ports sont refermés puis
+      -- rouverts par la boucle ci-dessous : reconnect() depuis un rappel
+      -- laissait parfois le port des commandes fermé.
+      local needRebind = false
 
-      setStatus('ouverture du port ' .. EVENT_PORT)
-      ST.sender = LrSocket.bind {
-        functionContext = context,
-        plugin = plugin,
-        port = EVENT_PORT,
-        mode = 'send',
-        onConnected = function()
-          Trace.write('app connectée (événements)')
-          send('module ' .. currentModule())
-        end,
-        onClosed = function(socket) rebindOnLoss(socket, nil) end,
-        onError = function(socket, err)
-          Trace.write('erreur socket événements : ' .. tostring(err))
-          rebindOnLoss(socket, err)
-        end,
-      }
-      Trace.write('port ' .. EVENT_PORT .. ' ouvert')
+      local function openSockets()
+        setStatus('ouverture du port ' .. COMMAND_PORT)
+        receiver = LrSocket.bind {
+          functionContext = context,
+          plugin = plugin,
+          port = COMMAND_PORT,
+          mode = 'receive',
+          onConnected = function()
+            P.appConnected = true
+            Trace.write('app connectée (commandes)')
+          end,
+          onMessage = function(_, message)
+            local ok, err = LrTasks.pcall(handle, message)
+            if not ok then send('error ' .. tostring(err)) end
+          end,
+          onClosed = function()
+            P.appConnected = false
+            Trace.write('app partie (commandes)')
+            needRebind = true
+          end,
+          onError = function(_, err)
+            Trace.write('erreur socket commandes : ' .. tostring(err))
+            needRebind = true
+          end,
+        }
+        Trace.write('port ' .. COMMAND_PORT .. ' ouvert')
+
+        setStatus('ouverture du port ' .. EVENT_PORT)
+        ST.sender = LrSocket.bind {
+          functionContext = context,
+          plugin = plugin,
+          port = EVENT_PORT,
+          mode = 'send',
+          onConnected = function()
+            Trace.write('app connectée (événements)')
+            send('module ' .. currentModule())
+          end,
+          onClosed = function()
+            Trace.write('app partie (événements)')
+            needRebind = true
+          end,
+          onError = function(_, err)
+            Trace.write('erreur socket événements : ' .. tostring(err))
+            needRebind = true
+          end,
+        }
+        Trace.write('port ' .. EVENT_PORT .. ' ouvert')
+      end
+
+      openSockets()
 
       setStatus('observateur des réglages')
       LrDevelopController.addAdjustmentChangeObserver(context, ST, function()
@@ -269,6 +347,18 @@ local function start(plugin, reason)
           lastBeat = now
           P.heartbeat = now
         end
+        if needRebind then
+          needRebind = false
+          ST.sender = nil
+          pcall(function() receiver:close() end)
+          LrTasks.sleep(0.4)
+          if ST.running and P.generation == myGeneration then
+            openSockets()
+            lastModule = nil -- l'app qui revient reçoit le module courant
+            setStatus('en écoute')
+            Trace.write('ports rouverts')
+          end
+        end
         local m = currentModule()
         if m ~= lastModule then
           lastModule = m
@@ -278,7 +368,7 @@ local function start(plugin, reason)
       end
 
       ST.sender = nil
-      receiver:close()
+      pcall(function() receiver:close() end)
       if P.generation == myGeneration then setStatus('arrêté') end
       Trace.write('serveur arrêté (génération ' .. myGeneration .. ')')
     end)

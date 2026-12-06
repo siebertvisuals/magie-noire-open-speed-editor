@@ -13,6 +13,16 @@ public final class Engine {
         public var isSeparator: Bool { spec == nil }
     }
 
+    /// Parcours des préréglages Lightroom : la molette change l'aperçu en direct.
+    public struct PresetBrowser: Equatable, Sendable {
+        public var names: [String]
+        /// 0 = réglages actuels (aucun préréglage), n = n-ième préréglage.
+        public var highlight: Int
+        public var loading: Bool
+        public let opener: Key?
+        public var rows: [String] { ["Réglages actuels"] + names }
+    }
+
     public struct QuickMenu: Equatable, Sendable {
         public let id: String
         public let opener: Key
@@ -26,6 +36,7 @@ public final class Engine {
     public private(set) var profileIndex: Int
     public private(set) var baseWheel: WheelRole
     public private(set) var menu: QuickMenu?
+    public private(set) var presets: PresetBrowser?
     public private(set) var keyMapVisible = false
     public private(set) var panelPinned = false
     /// Suspendu (fenêtre de réglages ouverte) : l'appareil ne déclenche rien et
@@ -66,6 +77,8 @@ public final class Engine {
 
     public var stepsPerMenuRow = 4
     public var stepsPerPhoto = 8
+    public var stepsPerPresetRow = 2
+    @ObservationIgnored private var presetAccumulator = 0
 
     public init(config: Config = .defaults, panel: ToolboxController = ToolboxController()) {
         self.config = config
@@ -131,6 +144,7 @@ public final class Engine {
         holding = [:]; consumed = []; down = []
         detector.reset()
         menu = nil
+        if presets != nil { closePresets(keep: false) }
         keyMapVisible = false
     }
 
@@ -139,6 +153,16 @@ public final class Engine {
     public func keyDown(_ key: Key, at t: TimeInterval) {
         if suspended { onSuspendedKey(key); return }
         defer { if !down.contains(key) { down.append(key) } }
+
+        if let p = presets {
+            if key == p.opener {
+                closePresets(keep: true)
+                consumed.insert(key)
+                return
+            }
+            closePresets(keep: false)
+            if profile.binding(key)?.press?.action == .escape { consumed.insert(key); return }
+        }
 
         if let m = menu {
             if key == m.opener {
@@ -196,6 +220,20 @@ public final class Engine {
 
     public func wheel(_ steps: Int) {
         guard steps != 0, !suspended else { return }
+        if var p = presets {
+            guard !p.loading else { return }
+            presetAccumulator += steps
+            let rows = presetAccumulator / stepsPerPresetRow
+            presetAccumulator -= rows * stepsPerPresetRow
+            let next = Swift.max(0, Swift.min(p.names.count, p.highlight + rows))
+            if next != p.highlight {
+                p.highlight = next
+                presets = p
+                send(.presetPreview(next))
+                onOverlayChange()
+            }
+            return
+        }
         if var m = menu {
             menuAccumulator += steps
             let rows = menuAccumulator / stepsPerMenuRow
@@ -308,6 +346,8 @@ public final class Engine {
             toast(r.label + " (tenir)")
         case .menu(let id):
             openMenu(id, opener: key)
+        case .presets:
+            openPresets(opener: key)
         case .macro(let name):
             runMacro(name)
         case .text(let t):
@@ -316,6 +356,41 @@ public final class Engine {
             openTarget(target)
         case .wait, .none:
             break
+        }
+    }
+
+    // MARK: Préréglages
+
+    public func openPresets(opener: Key?) {
+        guard profile.panel, panel.inDevelop, panel.connected else { toast("Préréglages : passez en Développement"); return }
+        presetAccumulator = 0
+        presets = PresetBrowser(names: [], highlight: 0, loading: true, opener: opener)
+        send(.presetsList)
+        onOverlayChange()
+    }
+
+    /// Valider garde l'aperçu courant ; sinon (ou sur « Réglages actuels ») on rétablit l'origine.
+    public func closePresets(keep: Bool) {
+        guard let p = presets else { return }
+        presets = nil
+        if keep && p.highlight > 0 {
+            send(.presetCommit)
+            toast("Préréglage : \(p.names[p.highlight - 1])")
+        } else {
+            send(.presetCancel)
+        }
+        onOverlayChange()
+    }
+
+    /// Messages du plugin : le panneau d'abord, puis ce qui concerne le moteur.
+    public func receive(_ message: PluginMessage) {
+        panel.receive(message)
+        if case .presets(let names) = message, var p = presets {
+            p.names = names
+            p.loading = false
+            presets = p
+            if names.isEmpty { toast("Aucun préréglage trouvé"); closePresets(keep: false) }
+            onOverlayChange()
         }
     }
 

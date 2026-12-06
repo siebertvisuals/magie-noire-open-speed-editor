@@ -276,3 +276,66 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     tap(e, .cam3, at: 1)
     #expect(o.sent == [.action("rating 3")])
 }
+
+// MARK: Préréglages
+
+@Test func presetBrowserPreviewsWithWheelAndCommits() {
+    let (e, o) = lightroom()
+    tap(e, .dissolve, at: 0)
+    #expect(o.sent == [.presetsList])
+    #expect(e.presets?.loading == true)
+    e.wheel(4)                          // pendant le chargement : ignoré
+    #expect(o.sent == [.presetsList])
+
+    e.receive(.presets(["Vif", "Noir et blanc", "Doux"]))
+    #expect(e.presets?.rows == ["Réglages actuels", "Vif", "Noir et blanc", "Doux"])
+    e.wheel(4)                          // 2 crans par ligne : deux lignes
+    #expect(e.presets?.highlight == 2)
+    #expect(o.sent.last == .presetPreview(2))
+    e.wheel(-2)
+    #expect(o.sent.last == .presetPreview(1))
+    e.wheel(100)                        // butée en bas
+    #expect(e.presets?.highlight == 3)
+
+    tap(e, .dissolve, at: 1)            // même touche : garder
+    #expect(e.presets == nil)
+    #expect(o.sent.last == .presetCommit)
+    #expect(o.toasts.last == "Préréglage : Doux")
+}
+
+@Test func presetBrowserEscapeRestoresOriginal() {
+    let (e, o) = lightroom()
+    tap(e, .dissolve, at: 0)
+    e.receive(.presets(["Vif"]))
+    e.wheel(2)
+    tap(e, .escape, at: 1)
+    #expect(e.presets == nil)
+    #expect(o.sent.last == .presetCancel)
+    #expect(!o.sent.contains(.presetCommit))
+}
+
+@Test func presetBrowserNeedsDevelopModule() {
+    let (e, o) = lightroom()
+    e.receive(.module("library"))
+    tap(e, .dissolve, at: 0)
+    #expect(e.presets == nil)
+    #expect(o.sent.isEmpty)
+    #expect(o.toasts.last == "Préréglages : passez en Développement")
+}
+
+@Test func presetsLineParsing() {
+    #expect(PluginMessage(line: "presets\tA · Un\tB deux") == .presets(["A · Un", "B deux"]))
+    #expect(PluginMessage(line: "presets") == .presets([]))
+}
+
+@Test func addingMissingDefaultsKeepsUserChoices() {
+    var mine = Config.defaults
+    mine.profiles[0].keys["DIS"] = nil
+    mine.profiles[0].keys["CAM 3"] = KeyBinding(press: ActionSpec("lr:reject"))
+    mine.profiles[0].combos.removeAll()
+    let (merged, added) = mine.addingMissingDefaults()
+    #expect(added == 1 + Config.defaults.profiles[0].combos.count)
+    #expect(merged.profiles[0].keys["DIS"]?.press?.action == .presets)
+    #expect(merged.profiles[0].keys["CAM 3"]?.press?.action == .lightroom("reject"))
+    #expect(merged.addingMissingDefaults().added == 0)
+}

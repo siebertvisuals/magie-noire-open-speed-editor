@@ -124,6 +124,55 @@ struct QuickMenuView: View {
     }
 }
 
+// MARK: Préréglages
+
+struct PresetBrowserView: View {
+    let engine: Engine
+    private let visible = 9
+
+    var body: some View {
+        Group {
+            if let p = engine.presets {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text("Préréglages").font(.system(size: 12, weight: .semibold))
+                        Spacer()
+                        if !p.loading {
+                            Text("\(p.highlight) / \(p.names.count)").font(.system(size: 11, design: .monospaced)).opacity(0.7)
+                        }
+                    }
+                    .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 8)
+                    if p.loading {
+                        Text("Chargement de la liste…").font(.system(size: 13)).foregroundStyle(Color(white: 0.63))
+                            .padding(.horizontal, 10).frame(height: 32)
+                    } else {
+                        let rows = p.rows
+                        let first = max(0, min(p.highlight - visible / 2, max(0, rows.count - visible)))
+                        ForEach(first..<min(rows.count, first + visible), id: \.self) { i in
+                            Text(rows[i]).font(.system(size: 13)).lineLimit(1)
+                                .padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 30)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(i == p.highlight ? blue : Color.clear))
+                                .foregroundStyle(i == p.highlight ? Color.white : Color(white: 0.84))
+                        }
+                    }
+                    Text("Molette : aperçu en direct · \(p.opener?.label ?? "touche") : garder · ESC : annuler")
+                        .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
+                        .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
+                }
+                .padding(8)
+                .frame(width: 360)
+                .background(RoundedRectangle(cornerRadius: 14).fill(surface))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(stroke))
+            } else {
+                Color.clear.frame(width: 1, height: 1)
+            }
+        }
+        .foregroundStyle(Color.white)
+        .environment(\.colorScheme, .dark)
+        .fixedSize()
+    }
+}
+
 // MARK: Notification brève
 
 final class ToastModel: ObservableObject {
