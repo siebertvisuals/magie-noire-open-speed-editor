@@ -387,3 +387,18 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
         #expect(e.panel.activeGroup.label == g.label)
     }
 }
+
+@Test func customPanelsReplaceTheDefaultGroups() throws {
+    var config = Config.defaults
+    #expect(config.panels == nil)
+    #expect(config.groups == Catalog.develop)
+    var panels = config.effectivePanels
+    panels.append(PanelDef(label: "Mon panneau", params: [ParamDef(Param("Exposure2012", "Exposition", -5, 5, step: 0.05, decimals: 2))]))
+    config.panels = panels
+    let data = try JSONEncoder().encode(config)
+    let back = try JSONDecoder().decode(Config.self, from: data)
+    #expect(back.panels?.count == Catalog.develop.count + 1)
+    let engine = Engine(config: back)
+    #expect(engine.panel.groups.last?.label == "Mon panneau")
+    #expect(engine.panel.groupIndex(named: "Mon panneau") == Catalog.develop.count)
+}

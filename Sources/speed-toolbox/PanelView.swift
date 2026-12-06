@@ -1,136 +1,210 @@
 import SwiftUI
 import ToolboxCore
 
-/// Contenu du Panneau flottant (d'après la maquette « Main »).
+/// Panneau flottant : un « HUD » compact, le curseur actif en grand, les autres en dessous.
+/// Positions des lignes et des pastilles dans le panneau, pour le survol à la souris.
+final class HoverMap {
+    var rows: [Int: CGRect] = [:]
+    var groups: [Int: CGRect] = [:]
+    func target(at p: CGPoint, shownGroup: Int) -> (group: Int, param: Int?)? {
+        if let g = groups.first(where: { $0.value.contains(p) })?.key { return (g, nil) }
+        if let r = rows.first(where: { $0.value.contains(p) })?.key { return (shownGroup, r) }
+        return nil
+    }
+}
+
 struct PanelView: View {
     let c: ToolboxController
+    let hover: HoverMap
 
     private let green = Color(red: 0.19, green: 0.82, blue: 0.35)
     private let orange = Color(red: 1.0, green: 0.62, blue: 0.04)
-    private let muted = Color(white: 0.63)
+    private let muted = Color(white: 0.6)
+
+    private var accent: Color { c.isChoosing ? orange : green }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
+        VStack(alignment: .leading, spacing: 12) {
             if !c.connected {
                 message("En attente du plugin Lightroom…",
                         "Lightroom ouvert et module externe Speed Toolbox activé ?")
             } else if !c.inDevelop {
                 message("Module \(moduleName(c.module))",
-                        "Passez en Développement pour régler les curseurs.")
+                        c.module == "library"
+                            ? "Tri : CAM 1–5 étoiles · CAM 6 retenir · CAM 7 rejeter. Passez en Développement pour régler les curseurs."
+                            : "Passez en Développement pour régler les curseurs.")
             } else {
                 groupStrip
-                rows
+                hero
+                others
                 footer
             }
         }
         .padding(14)
-        .frame(width: 380, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.11).opacity(0.94)))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.09)))
+        .frame(width: 360, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.ultraThinMaterial)
+            RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.black.opacity(0.55))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
         .foregroundStyle(Color.white)
         .environment(\.colorScheme, .dark)
         .fixedSize(horizontal: false, vertical: true)
+        .animation(.easeOut(duration: 0.15), value: c.shownGroupIndex)
+        .animation(.easeOut(duration: 0.15), value: c.shownParamIndex)
+        .animation(.easeOut(duration: 0.15), value: c.isChoosing)
+        .coordinateSpace(name: "panel")
     }
 
-    private var header: some View {
-        let group = c.groups[c.shownGroupIndex]
-        return HStack {
-            Text(c.isChoosing ? "Choisir · \(group.label)" : "\(group.label) · \(c.activeParam.name)")
-                .font(.system(size: 12, weight: .semibold))
-            Spacer()
-            Text(c.isChoosing ? "CHOISIR" : (c.fine ? "PRÉCIS" : "RÉGLER"))
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().fill((c.isChoosing ? orange : green).opacity(0.22)))
-                .foregroundStyle(c.isChoosing ? orange : green)
-        }
-    }
+    // MARK: Groupes
 
     private var groupStrip: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 4) {
+        HStack(spacing: 4) {
             ForEach(Array(c.groups.enumerated()), id: \.offset) { i, g in
                 let on = i == c.shownGroupIndex
-                VStack(spacing: 2) {
-                    Text(g.label).font(.system(size: 12))
-                    Text(g.key.label).font(.system(size: 9, design: .monospaced)).opacity(0.7)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 5)
-                .background(RoundedRectangle(cornerRadius: 8)
-                    .fill(on ? (c.isChoosing ? orange : green).opacity(0.25) : Color.white.opacity(0.05)))
+                Text(g.label)
+                    .font(.system(size: 10.5, weight: on ? .semibold : .regular))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(on ? accent.opacity(0.9) : Color.white.opacity(0.07)))
+                    .foregroundStyle(on ? Color.black.opacity(0.85) : Color(white: 0.75))
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("panel")) }) { hover.groups[i] = $0 }
             }
         }
     }
 
-    private var rows: some View {
+    // MARK: Curseur actif
+
+    private var hero: some View {
         let g = c.groups[c.shownGroupIndex]
-        return VStack(spacing: 2) {
+        let p = g.params[c.shownParamIndex]
+        let v = c.values[p.id]
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(p.name).font(.system(size: 14, weight: .semibold))
+                Spacer()
+                Text(c.isChoosing ? "CHOISIR" : (c.fine ? "PRÉCIS" : g.label.uppercased()))
+                    .font(.system(size: 9.5, weight: .bold, design: .rounded)).tracking(0.8)
+                    .foregroundStyle(accent)
+            }
+            Text(v.map(p.format) ?? "…")
+                .font(.system(size: 40, weight: .light, design: .rounded))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .animation(.easeOut(duration: 0.1), value: v)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Slider(param: p, value: v, accent: accent, thick: true)
+        }
+    }
+
+    // MARK: Les autres curseurs du groupe
+
+    private var others: some View {
+        let g = c.groups[c.shownGroupIndex]
+        return VStack(spacing: 1) {
             ForEach(Array(g.params.enumerated()), id: \.offset) { i, p in
                 let lit = i == c.shownParamIndex
                 let v = c.values[p.id]
                 HStack(spacing: 10) {
-                    Text(p.name).font(.system(size: 13, weight: lit ? .semibold : .regular))
-                        .frame(width: 128, alignment: .leading)
-                    Bar(param: p, value: v, color: lit ? (c.isChoosing ? orange : green) : Color.white.opacity(0.55))
+                    Text(p.name).font(.system(size: 12, weight: lit ? .semibold : .regular))
+                        .foregroundStyle(lit ? Color.white : Color(white: 0.72))
+                        .frame(width: 118, alignment: .leading).lineLimit(1)
+                    Slider(param: p, value: v, accent: lit ? accent : Color.white.opacity(0.5), thick: false)
                     Text(v.map(p.format) ?? "…")
-                        .font(.system(size: 12, design: .monospaced))
-                        .frame(width: 62, alignment: .trailing)
+                        .font(.system(size: 11, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(lit ? Color.white : muted)
+                        .frame(width: 54, alignment: .trailing)
                 }
-                .padding(.horizontal, 8).padding(.vertical, 5)
-                .background(RoundedRectangle(cornerRadius: 7)
-                    .fill(lit ? Color.white.opacity(0.10) : Color.clear))
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(lit ? Color.white.opacity(0.09) : Color.clear))
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("panel")) }) { hover.rows[i] = $0 }
             }
         }
     }
 
     private var footer: some View {
         let p = c.activeParam
-        return HStack {
+        return Group {
             if c.isChoosing {
-                Text("Molette = choisir · relâcher = valider · ESC = annuler")
+                Text("Molette : choisir · relâcher : valider · ESC : annuler")
             } else if let o = c.origin {
-                Text("Avant réglage : \(p.format(o)) · ESC pour revenir")
+                Text("Avant : \(p.format(o)) · ESC pour revenir")
             } else {
-                Text("CUT = réinitialiser · ROLL tenu = précis")
+                Text("Survolez une ligne pour la régler · CUT : réinitialiser · ROLL tenu : précis")
             }
-            Spacer()
         }
-        .font(.system(size: 11))
-        .foregroundStyle(muted)
-        .padding(.top, 8)
-        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+        .font(.system(size: 10.5)).foregroundStyle(muted)
     }
 
     private func message(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(size: 13, weight: .semibold))
+            Text(title).font(.system(size: 14, weight: .semibold))
             Text(detail).font(.system(size: 12)).foregroundStyle(muted)
         }
     }
 }
 
-/// Barre de valeur ; centrée sur zéro pour les curseurs bipolaires.
-private struct Bar: View {
+/// Barre de valeur ; centrée sur zéro pour les curseurs bipolaires, dégradé pour la
+/// température et la teinte, comme dans Lightroom.
+private struct Slider: View {
     let param: Param
     let value: Double?
-    let color: Color
+    let accent: Color
+    let thick: Bool
+
+    private var track: LinearGradient? {
+        switch param.id {
+        case "Temperature":
+            LinearGradient(colors: [Color(red: 0.25, green: 0.5, blue: 0.95), Color(white: 0.85), Color(red: 1, green: 0.8, blue: 0.2)],
+                           startPoint: .leading, endPoint: .trailing)
+        case "Tint":
+            LinearGradient(colors: [Color(red: 0.2, green: 0.75, blue: 0.35), Color(white: 0.85), Color(red: 0.9, green: 0.3, blue: 0.8)],
+                           startPoint: .leading, endPoint: .trailing)
+        case _ where param.id.hasSuffix("Hue"):
+            LinearGradient(colors: stride(from: 0.0, through: 1.0, by: 1.0 / 6).map { Color(hue: $0, saturation: 0.8, brightness: 0.95) },
+                           startPoint: .leading, endPoint: .trailing)
+        default: nil
+        }
+    }
 
     var body: some View {
+        let h: CGFloat = thick ? 8 : 3
         GeometryReader { geo in
             let w = geo.size.width
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.12))
+                if let t = track {
+                    Capsule().fill(t).opacity(thick ? 0.9 : 0.45)
+                } else {
+                    Capsule().fill(Color.white.opacity(thick ? 0.14 : 0.12))
+                }
                 if let v = value {
                     let f = param.fraction(v)
-                    let zero = param.min < 0 ? param.fraction(0) : 0
-                    let x0 = min(f, zero) * w
-                    let x1 = max(f, zero) * w
-                    Capsule().fill(color).frame(width: max(2, x1 - x0)).offset(x: x0)
+                    if track != nil {
+                        Circle().fill(Color.white).frame(width: thick ? 16 : 8, height: thick ? 16 : 8)
+                            .shadow(color: .black.opacity(0.4), radius: 2)
+                            .offset(x: f * (w - (thick ? 16 : 8)))
+                    } else {
+                        let zero = param.min < 0 ? param.fraction(0) : 0
+                        let x0 = min(f, zero) * w
+                        let x1 = max(f, zero) * w
+                        Capsule().fill(accent).frame(width: max(h, x1 - x0)).offset(x: x0)
+                        if thick {
+                            Circle().fill(Color.white).frame(width: 16, height: 16)
+                                .shadow(color: .black.opacity(0.4), radius: 2)
+                                .offset(x: f * (w - 16))
+                        }
+                        if param.min < 0 {
+                            Rectangle().fill(Color.white.opacity(0.35)).frame(width: 1, height: h + 4)
+                                .offset(x: param.fraction(0) * w)
+                        }
+                    }
                 }
             }
+            .frame(height: geo.size.height)
         }
-        .frame(height: 4)
+        .frame(height: thick ? 16 : 6)
     }
 }
 

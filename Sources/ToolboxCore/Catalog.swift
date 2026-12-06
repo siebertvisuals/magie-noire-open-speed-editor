@@ -38,7 +38,70 @@ public struct ParamGroup: Equatable, Sendable {
     }
 }
 
+/// Curseur tel qu'écrit dans la configuration.
+public struct ParamDef: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var min: Double
+    public var max: Double
+    public var step: Double
+    public var decimals: Int
+
+    public init(_ p: Param) {
+        id = p.id; name = p.name; min = p.min; max = p.max; step = p.step; decimals = p.decimals
+    }
+
+    public var param: Param { Param(id, name, min, max, step: step, decimals: decimals) }
+}
+
+/// Panneau composé par l'utilisateur : un nom et ses curseurs. `key` est la touche
+/// d'origine (nom imprimé), utile seulement sans profil.
+public struct PanelDef: Codable, Equatable, Sendable {
+    public var label: String
+    public var key: String?
+    public var params: [ParamDef]
+
+    public init(label: String, key: String? = nil, params: [ParamDef]) {
+        self.label = label; self.key = key; self.params = params
+    }
+
+    public init(_ g: ParamGroup) {
+        self.init(label: g.label, key: g.key.label, params: g.params.map(ParamDef.init))
+    }
+
+    public var group: ParamGroup {
+        ParamGroup(label, key: Key.allCases.first { $0.label == key } ?? .stopPlay, params.map(\.param))
+    }
+}
+
 public enum Catalog {
+    /// Tous les curseurs proposés pour composer un panneau, par rubrique.
+    public static var known: [(String, [Param])] {
+        var out = develop.map { ($0.label, $0.params) }
+        let colors = ["Red": "Rouge", "Orange": "Orange", "Yellow": "Jaune", "Green": "Vert",
+                      "Aqua": "Cyan", "Blue": "Bleu", "Purple": "Violet", "Magenta": "Magenta"]
+        let order = ["Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta"]
+        for (kind, name) in [("Hue", "Teinte"), ("Saturation", "Saturation"), ("Luminance", "Luminance")] {
+            out.append(("Mixage couleur : \(name)", order.map {
+                Param("\(kind)Adjustment\($0)", "\(name) \(colors[$0]!.lowercased())", -100, 100, step: 1)
+            }))
+        }
+        out.append(("Détail et effets", [
+            Param("SharpenRadius", "Netteté : rayon", 0.5, 3, step: 0.05, decimals: 2),
+            Param("SharpenDetail", "Netteté : détail", 0, 100, step: 1),
+            Param("SharpenEdgeMasking", "Netteté : masque", 0, 100, step: 1),
+            Param("ColorNoiseReduction", "Bruit de couleur", 0, 100, step: 1),
+            Param("GrainAmount", "Grain : quantité", 0, 100, step: 1),
+            Param("GrainSize", "Grain : taille", 0, 100, step: 1),
+            Param("GrainFrequency", "Grain : rugosité", 0, 100, step: 1),
+            Param("PostCropVignetteMidpoint", "Vignetage : point médian", 0, 100, step: 1),
+            Param("PostCropVignetteFeather", "Vignetage : contour progressif", 0, 100, step: 1),
+            Param("PostCropVignetteRoundness", "Vignetage : arrondi", -100, 100, step: 1),
+            Param("ShadowTint", "Teinte des ombres", -100, 100, step: 1),
+        ]))
+        return out
+    }
+
     /// Groupes par défaut (maquette du 2026-12-06).
     /// Température : en kelvins pour un fichier RAW ; pour un JPEG Lightroom
     /// utilise -100…100 et borne lui-même la valeur.

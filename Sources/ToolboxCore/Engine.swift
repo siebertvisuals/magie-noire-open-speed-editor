@@ -88,6 +88,7 @@ public final class Engine {
         self.config = config
         self.panel = panel
         self.detector = PressDetector(doubleDelay: config.doubleDelay, longDelay: config.longDelay)
+        if config.panels != nil { panel.setGroups(config.groups) }
         let first = config.profiles.firstIndex { $0.apps.isEmpty } ?? 0
         self.profileIndex = first
         self.baseWheel = config.profiles.indices.contains(first) ? config.profiles[first].wheel : .scroll
@@ -109,6 +110,7 @@ public final class Engine {
 
     public func apply(_ newConfig: Config) {
         config = newConfig
+        panel.setGroups(newConfig.groups)
         detector = PressDetector(doubleDelay: newConfig.doubleDelay, longDelay: newConfig.longDelay)
         releaseAll()
         selectProfile(for: frontApp, announce: false, force: true)

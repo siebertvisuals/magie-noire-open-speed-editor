@@ -19,7 +19,7 @@ public final class ToolboxController {
         case choosing(group: Int, highlight: Int)
     }
 
-    public let groups: [ParamGroup]
+    public private(set) var groups: [ParamGroup]
     public private(set) var mode: Mode = .adjusting
     public private(set) var groupIndex = 0
     public private(set) var paramIndex = 0
@@ -46,6 +46,20 @@ public final class ToolboxController {
     public init(groups: [ParamGroup] = Catalog.develop) {
         self.groups = groups
         self.lastUsed = Array(repeating: 0, count: groups.count)
+    }
+
+    /// Remplace les panneaux (configuration modifiée).
+    public func setGroups(_ new: [ParamGroup]) {
+        guard !new.isEmpty, new != groups else { return }
+        flush()
+        groups = new
+        lastUsed = Array(repeating: 0, count: new.count)
+        groupIndex = 0
+        paramIndex = 0
+        mode = .adjusting
+        origin = nil
+        pendingSteps = 0
+        if connected { requestValues(of: 0) }
     }
 
     // MARK: État dérivé
@@ -90,6 +104,21 @@ public final class ToolboxController {
         lastUsed[g] = h
         mode = .adjusting
         if changed { origin = nil }
+        pendingSteps = 0
+        send(.get(activeParam.id))
+        onActivity()
+    }
+
+    /// Survol à la souris (comme le « HoverAdjust » de TourBox) : la ligne sous le curseur
+    /// devient le curseur réglé par la molette.
+    public func hover(group g: Int, param i: Int) {
+        guard inDevelop, !isChoosing, groups.indices.contains(g), groups[g].params.indices.contains(i) else { return }
+        guard g != groupIndex || i != paramIndex else { return }
+        flush()
+        groupIndex = g
+        paramIndex = i
+        lastUsed[g] = i
+        origin = nil
         pendingSteps = 0
         send(.get(activeParam.id))
         onActivity()

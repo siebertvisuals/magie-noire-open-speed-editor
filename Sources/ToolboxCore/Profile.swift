@@ -61,15 +61,21 @@ public struct Config: Codable, Equatable, Sendable {
     /// Macros : nom → étapes (« key:⌘C », « wait:200 », « text:… », « lr:… »…).
     public var macros: [String: [String]]
     public var profiles: [Profile]
+    /// Panneaux personnalisés ; absent = panneaux par défaut.
+    public var panels: [PanelDef]?
+
+    public var effectivePanels: [PanelDef] { panels ?? Catalog.develop.map(PanelDef.init) }
+    public var groups: [ParamGroup] { panels?.map(\.group) ?? Catalog.develop }
 
     public init(doubleDelay: TimeInterval = 0.3, longDelay: TimeInterval = 0.45, hideDelay: TimeInterval = 2,
-                pauseWhenResolveRuns: Bool = true, presetPreview: Bool = false, macros: [String: [String]] = [:], profiles: [Profile]) {
+                pauseWhenResolveRuns: Bool = true, presetPreview: Bool = false, macros: [String: [String]] = [:], profiles: [Profile], panels: [PanelDef]? = nil) {
+        self.panels = panels
         self.doubleDelay = doubleDelay; self.longDelay = longDelay; self.hideDelay = hideDelay
         self.pauseWhenResolveRuns = pauseWhenResolveRuns; self.presetPreview = presetPreview; self.macros = macros; self.profiles = profiles
     }
 
     enum CodingKeys: String, CodingKey {
-        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, presetPreview, macros, profiles
+        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, presetPreview, macros, profiles, panels
     }
 
     /// Les anciennes configurations n'ont pas de « macros » : on tolère.
@@ -82,6 +88,7 @@ public struct Config: Codable, Equatable, Sendable {
         presetPreview = try c.decodeIfPresent(Bool.self, forKey: .presetPreview) ?? false
         macros = try c.decodeIfPresent([String: [String]].self, forKey: .macros) ?? [:]
         profiles = try c.decode([Profile].self, forKey: .profiles)
+        panels = try c.decodeIfPresent([PanelDef].self, forKey: .panels)
     }
 
     /// Noms de touches inconnus ou actions illisibles, pour prévenir l'utilisateur.

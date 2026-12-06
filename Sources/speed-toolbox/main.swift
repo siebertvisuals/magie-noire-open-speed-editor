@@ -41,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var presetPanel: OverlayPanel<PresetBrowserView>!
     var toastPanel: OverlayPanel<ToastView>!
     let toastModel = ToastModel()
+    let hoverMap = HoverMap()
+    var lastMouse = NSPoint.zero
     var settingsWindow: NSWindow?
     lazy var settingsModel = SettingsModel(config: engine.config)
 
@@ -50,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         .appendingPathComponent("Library/Application Support/SpeedToolbox/config.json")
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        panel = OverlayPanel(PanelView(c: engine.panel))
+        panel = OverlayPanel(PanelView(c: engine.panel, hover: hoverMap))
         menuPanel = OverlayPanel(QuickMenuView(engine: engine))
         keyMapPanel = OverlayPanel(KeyMapView(engine: engine))
         presetPanel = OverlayPanel(PresetBrowserView(engine: engine))
@@ -125,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             guard let self else { return }
             engine.tick(at: ProcessInfo.processInfo.systemUptime)
             engine.panel.flush()
+            hoverTick()
         }
 
         let ws = NSWorkspace.shared.notificationCenter
@@ -344,6 +347,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     // MARK: Affichages
 
+    /// Quand la souris bouge au-dessus du panneau, la ligne survolée devient le curseur réglé.
+    func hoverTick() {
+        let m = NSEvent.mouseLocation
+        guard m != lastMouse else { return }
+        lastMouse = m
+        let f = panel.panel.frame
+        guard panel.isShown, engine.panel.inDevelop, !engine.panel.isChoosing, f.contains(m) else { return }
+        let p = CGPoint(x: m.x - f.minX, y: f.maxY - m.y)
+        let c = engine.panel
+        let t = hoverMap.target(at: p, shownGroup: c.shownGroupIndex)
+        if let t {
+            c.hover(group: t.group, param: t.param ?? c.lastUsed[t.group])
+        }
+    }
+
     func panelActivity() {
         DispatchQueue.main.async { [self] in
             if panel.isShown { panel.relayout() } else { panel.show(.nearMouse) }
@@ -356,6 +374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hideTimer = Timer.scheduledTimer(withTimeInterval: hideDelay, repeats: false) { [weak self] _ in
             guard let self else { return }
             if engine.panel.isChoosing { armHideTimer(); return }
+            if panel.panel.frame.contains(NSEvent.mouseLocation) { armHideTimer(); return }
             if engine.panelPinned && engine.profile.panel { return }
             panel.hide(animated: true)
         }
