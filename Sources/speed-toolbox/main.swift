@@ -493,6 +493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             want = inApp && (engine.shiftIsLayer || hudUntil > Date())
         }
+        if engine.keyMapVisible { want = false }
         if want {
             if hudPanel.isShown { hudPanel.relayout() } else { hudPanel.show(.bottomRight) }
         } else {

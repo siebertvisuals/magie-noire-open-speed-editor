@@ -388,11 +388,13 @@ struct KeyMapView: View {
                 Text("Relâchez FULL VIEW pour fermer").font(.system(size: 12)).foregroundStyle(Color(white: 0.56))
             }
             SpeedEditorLayout(scale: mapScale, wheel: { legend }) { key, size in
-                let d = engine.describe(key)
+                let shifted = engine.shiftKey != nil
+                let d = shifted ? (main: engine.hudLabel(key).text, extra: nil as String?) : engine.describe(key)
                 KeyCap(key: key, size: size, main: d.main, extra: d.extra,
-                       hold: engine.profile.binding(key)?.press?.action.isHold ?? false)
+                       hold: !shifted && (engine.profile.binding(key)?.press?.action.isHold ?? false),
+                       selected: engine.shiftKey == key)
             }
-            if !engine.profile.combos.isEmpty { combos }
+            if !engine.profile.combos.isEmpty, engine.shiftKey == nil { combos }
         }
         .padding(20)
         .background(RoundedRectangle(cornerRadius: 18).fill(surface))
@@ -405,7 +407,8 @@ struct KeyMapView: View {
     private var legend: some View {
         VStack(spacing: 6) {
             Text(engine.wheelRole.label).font(.system(size: 12, weight: .semibold)).multilineTextAlignment(.center)
-            Text("En jaune : double appui, appui long ou touche tenue. Contour jaune : à tenir.")
+            Text(engine.shiftKey.map { "\($0.label) tenu : voici ce que font les autres touches. Rien n'est envoyé." }
+                 ?? "Appuyez sur STOP/PLAY pour voir la couche du pouce. Aucune touche n'agit tant que la carte est affichée. En jaune : double appui, appui long ou touche tenue.")
                 .font(.system(size: 10)).foregroundStyle(yellow.opacity(0.85)).multilineTextAlignment(.center)
         }
     }

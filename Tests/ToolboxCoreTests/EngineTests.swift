@@ -748,3 +748,29 @@ private func developEngine() -> (Engine, Out) {
     #expect(PluginMessage(line: "check 64 0 -") == .check(found: 64, untested: 0, missing: []))
     #expect(PluginCommand.check(["A", "B"]).line == "check A,B")
 }
+
+@Test func keyMapIsInertAndShowsTheShiftedLayer() {
+    let (e, o) = developEngine()
+    o.sent.removeAll(); o.shortcuts.removeAll()
+    e.keyDown(.fullView, at: 0)                     // la carte s'affiche
+    #expect(e.keyMapVisible)
+    e.keyDown(.cam1, at: 0.1); e.keyUp(.cam1, at: 0.15)
+    e.keyDown(.cam4, at: 0.2); e.keyUp(.cam4, at: 0.4)
+    #expect(o.shortcuts.isEmpty && !e.panel.isChoosing)   // rien n'agit
+    e.wheel(5)
+    #expect(o.sent.isEmpty)
+
+    e.keyDown(.stopPlay, at: 1)                     // le pouce change la carte, sans rien envoyer
+    #expect(e.shiftKey == .stopPlay)
+    #expect(e.hudLabel(.cam1).text == "1 étoile")
+    e.keyDown(.cam3, at: 1.1); e.keyUp(.cam3, at: 1.15)
+    e.keyUp(.stopPlay, at: 1.3)
+    #expect(o.sent.isEmpty)
+    #expect(e.shiftKey == nil)
+
+    e.keyUp(.fullView, at: 2)                       // la carte se ferme
+    #expect(!e.keyMapVisible)
+    tap(e, .cam1, at: 3)
+    e.tick(at: 4)
+    #expect(o.shortcuts.last == "⌘Z")               // les touches agissent de nouveau
+}

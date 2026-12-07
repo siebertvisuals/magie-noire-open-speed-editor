@@ -234,6 +234,14 @@ public final class Engine {
 
     public func keyDown(_ key: Key, at t: TimeInterval) {
         if suspended { onSuspendedKey(key); return }
+        // Carte des touches affichée : rien n'agit dans le logiciel. Les touches Maj (le pouce)
+        // changent seulement ce que la carte montre.
+        if keyMapVisible, profile.binding(key)?.press?.action != .keyMap {
+            if !down.contains(key) { down.append(key) }
+            consumed.insert(key)
+            updateShift()
+            return
+        }
         defer { if !down.contains(key) { down.append(key) }; updateShift() }
 
         if curve != nil, curveKey(key) { consumed.insert(key); return }
@@ -318,7 +326,7 @@ public final class Engine {
     }
 
     public func wheel(_ steps: Int) {
-        guard steps != 0, !suspended else { return }
+        guard steps != 0, !suspended, !keyMapVisible else { return }
         if curve != nil { curveWheel(steps); return }
         if grade != nil { gradeWheel(steps); return }
         if var p = presets {
