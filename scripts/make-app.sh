@@ -44,9 +44,17 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-if security find-identity -v -p codesigning 2>/dev/null | grep -q "Speed Toolbox Local"; then
-  codesign --force --sign "Speed Toolbox Local" --identifier "$BUNDLE_ID" "$APP"
-  echo "Signé avec « Speed Toolbox Local »."
+# Identité stable : « Speed Toolbox Local », sinon un certificat « Apple Development » du trousseau.
+xattr -cr "$APP"
+IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null)"
+if echo "$IDENTITIES" | grep -q "Speed Toolbox Local"; then
+  SIGN="Speed Toolbox Local"
+else
+  SIGN="$(echo "$IDENTITIES" | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)"
+fi
+if [ -n "$SIGN" ]; then
+  codesign --force --sign "$SIGN" --identifier "$BUNDLE_ID" "$APP"
+  echo "Signé avec « $SIGN » (la permission Accessibilité survit aux compilations)."
 else
   codesign --force --sign - --identifier "$BUNDLE_ID" "$APP"
   echo "Signature ad hoc (la permission Accessibilité sera redemandée après chaque compilation)."
