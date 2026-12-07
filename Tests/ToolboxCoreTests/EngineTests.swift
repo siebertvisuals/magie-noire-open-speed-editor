@@ -612,3 +612,31 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
         }
     }
 }
+
+@Test func developLayerHasSortShiftAndMoreTools() {
+    let c = Config.defaults.applying(.sortAndEdit)
+    #expect(c.problems().isEmpty)
+    let e = Engine(config: c)
+    let o = Out()
+    e.send = { o.sent.append($0) }
+    e.postShortcut = { o.shortcuts.append($0.display) }
+    e.toast = { o.toasts.append($0) }
+    e.panel.connectionChanged(true)
+    e.frontAppChanged(Config.lightroomBundleID)
+    e.panel.receive(.module("develop"))
+
+    e.keyDown(.liveOverwrite, at: 0)
+    e.keyDown(.cam3, at: 0.1); e.keyUp(.cam3, at: 0.15)
+    #expect(o.sent.last == .action("rating 3"))
+    e.keyDown(.slipSource, at: 0.2); e.keyUp(.slipSource, at: 0.25)
+    #expect(o.sent.last == .action("label red"))
+    e.keyUp(.liveOverwrite, at: 0.3)
+    e.tick(at: 1)
+    #expect(o.shortcuts.isEmpty)                  // tenir LIVE O/WR seul ne déclenche rien
+
+    tap(e, .placeOnTop, at: 2)
+    #expect(o.sent.last == .action("tool loupe"))
+    tap(e, .syncBin, at: 3)
+    e.tick(at: 4)
+    #expect(o.shortcuts.last == "⇧⌘C")
+}

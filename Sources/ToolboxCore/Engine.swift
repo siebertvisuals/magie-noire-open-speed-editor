@@ -145,7 +145,7 @@ public final class Engine {
         panel.onToolChange = { [weak self] t in self?.toolChanged(t) }
         panel.onModuleChange = { [weak self] _ in
             guard let self else { return }
-            self.selectProfile(for: self.frontApp, announce: false, force: false)
+            self.selectProfile(for: self.frontApp, announce: true, force: false)
         }
         panel.onActivity = { [weak self] in
             guard let self, self.profile.panel else { return }

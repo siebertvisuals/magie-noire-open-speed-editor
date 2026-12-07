@@ -19,7 +19,7 @@ public enum LightroomLayout: String, CaseIterable, Sendable {
         case .classic:
             "Les mêmes touches partout : étoiles sur CAM 1 à 5, groupes de curseurs sur TRIM IN/OUT, SLIP SRC/DEST."
         case .sortAndEdit:
-            "Bibliothèque : étoiles sur IN à ROLL, couleurs sur SLIP SRC à SMTH CUT, pick/reject, vues. Développement : CAM 1 à 9 ouvrent les panneaux dans l'ordre de Lightroom, plus courbe, roues, masques et recadrage."
+            "Bibliothèque : étoiles sur IN à ROLL, couleurs sur SLIP SRC à SMTH CUT, pick/reject, vues. Développement : CAM 1 à 9 ouvrent les panneaux dans l'ordre de Lightroom, plus courbe, roues, masques, retouche, recadrage ; tenir LIVE O/WR donne le tri (étoiles, drapeaux, couleurs, photo suivante)."
         }
     }
 
@@ -100,25 +100,27 @@ public enum LightroomLayout: String, CaseIterable, Sendable {
         keys: [
             "ESC": b("escape"),
             "FULL VIEW": b("keymap"),
-            // Outils et affichage.
+            // Outils : recadrage, masques, retouche, et retour à la loupe.
             "SMART INSRT": b("key:F | Plein écran"),
             "APPND": b("lr:tool crop"),
             "RIPL O/WR": b("lr:tool masking"),
             "CLOSE UP": b("lr:autotone", long: "lr:reset-all"),
-            "PLACE ON TOP": b("lr:toggle-module"),
+            "PLACE ON TOP": b("lr:tool loupe | Fermer l'outil"),
             "SRC O/WR": b("key:Y | Avant / après"),
-            // Copier / coller les réglages.
-            "LIVE O/WR": b("key:⇧⌘C | Copier les réglages"),
-            "SYNC BIN": b("key:⇧⌘V | Coller les réglages"),
+            "VIDEO ONLY": b("lr:tool dust | Retouche", double: "key:O | Superposition"),
+            // Copier / coller les réglages : appui, puis appui long.
+            "SYNC BIN": b("key:⇧⌘C | Copier les réglages", long: "key:⇧⌘V | Coller les réglages"),
+            // Tenir LIVE O/WR : la touche devient un Maj de tri (étoiles, drapeaux, couleurs).
+            "LIVE O/WR": b("none | Tri : tenir + une touche"),
             // Bloc du bas à gauche : historique, éditeurs spéciaux, précision.
             "IN": b("key:⌘Z | Annuler"),
             "OUT": b("key:⇧⌘Z | Rétablir"),
             "TRIM IN": b("curve"),
             "TRIM OUT": b("grade"),
             "ROLL": b("fine"),
-            "SLIP SRC": b("key:J | Écrêtage"),
+            "SLIP SRC": b("key:W | Balance des blancs", double: "key:J | Écrêtage"),
             "SLIP DEST": b("menu:crop | Formats de recadrage"),
-            "TRANS DUR": b("lr:rotate right | Pivoter à droite"),
+            "TRANS DUR": b("lr:rotate right | Pivoter à droite", double: "lr:rotate left | Pivoter à gauche"),
             "CUT": b("reset"),
             "DIS": b("presets"),
             "SMTH CUT": b("preset:apply"),
@@ -129,7 +131,6 @@ public enum LightroomLayout: String, CaseIterable, Sendable {
             "RIPL DEL": b("group:Teinte"),
             "AUDIO LEVEL": b("group:Saturation"),
             "AUDIO ONLY": b("group:Luminance"),
-            "VIDEO ONLY": b("key:O | Superposition"),
             // Pavé central : panneaux dans l'ordre de Lightroom (tenir + molette).
             "CAM 1": b("group:Lumière | Base"),
             "CAM 2": b("curve | Courbe des tonalités"),
@@ -155,6 +156,24 @@ public enum LightroomLayout: String, CaseIterable, Sendable {
             Combo(held: "TRANS", key: "CAM 6", action: ActionSpec("key:⌥⌘R | Réinitialiser le recadrage")!),
             Combo(held: "TRANS", key: "CAM 7", action: ActionSpec("menu:crop | Formats")!),
             Combo(held: "SNAP", key: "CAM 1", action: ActionSpec("grade | Roues d'étalonnage")!),
+            // Tri sans quitter le Développement : LIVE O/WR tenu + une touche.
+            Combo(held: "LIVE O/WR", key: "CAM 1", action: ActionSpec("lr:rating 1")!),
+            Combo(held: "LIVE O/WR", key: "CAM 2", action: ActionSpec("lr:rating 2")!),
+            Combo(held: "LIVE O/WR", key: "CAM 3", action: ActionSpec("lr:rating 3")!),
+            Combo(held: "LIVE O/WR", key: "CAM 4", action: ActionSpec("lr:rating 4")!),
+            Combo(held: "LIVE O/WR", key: "CAM 5", action: ActionSpec("lr:rating 5")!),
+            Combo(held: "LIVE O/WR", key: "CAM 6", action: ActionSpec("lr:pick | Retenir")!),
+            Combo(held: "LIVE O/WR", key: "CAM 7", action: ActionSpec("lr:reject | Rejeter")!),
+            Combo(held: "LIVE O/WR", key: "CAM 8", action: ActionSpec("lr:unflag | Sans drapeau")!),
+            Combo(held: "LIVE O/WR", key: "CAM 9", action: ActionSpec("lr:rating 0 | Sans étoile")!),
+            Combo(held: "LIVE O/WR", key: "SLIP SRC", action: ActionSpec("lr:label red")!),
+            Combo(held: "LIVE O/WR", key: "SLIP DEST", action: ActionSpec("lr:label yellow")!),
+            Combo(held: "LIVE O/WR", key: "TRANS DUR", action: ActionSpec("lr:label green")!),
+            Combo(held: "LIVE O/WR", key: "CUT", action: ActionSpec("lr:label blue")!),
+            Combo(held: "LIVE O/WR", key: "DIS", action: ActionSpec("lr:label purple")!),
+            Combo(held: "LIVE O/WR", key: "SMTH CUT", action: ActionSpec("lr:label none | Sans étiquette")!),
+            Combo(held: "LIVE O/WR", key: "IN", action: ActionSpec("lr:next | Photo suivante")!),
+            Combo(held: "LIVE O/WR", key: "OUT", action: ActionSpec("lr:previous | Photo précédente")!),
         ],
         menus: Config.defaults.profiles[0].menus
     )
