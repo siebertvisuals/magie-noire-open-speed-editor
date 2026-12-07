@@ -386,7 +386,7 @@ struct KeyMapView: View {
                 Spacer()
                 Text("Relâchez FULL VIEW pour fermer").font(.system(size: 12)).foregroundStyle(Color(white: 0.56))
             }
-            SpeedEditorLayout(scale: 0.9, wheel: { legend }) { key, size in
+            SpeedEditorLayout(scale: mapScale, wheel: { legend }) { key, size in
                 let d = engine.describe(key)
                 KeyCap(key: key, size: size, main: d.main, extra: d.extra,
                        hold: engine.profile.binding(key)?.press?.action.isHold ?? false)
@@ -409,11 +409,40 @@ struct KeyMapView: View {
         }
     }
 
+    /// La carte doit tenir dans l'écran, combinaisons comprises.
+    private var mapScale: CGFloat {
+        let h = NSScreen.main?.visibleFrame.height ?? 900
+        let extra: CGFloat = engine.profile.combos.isEmpty ? 120 : 240
+        return max(0.55, min(0.9, (h - extra) / SpeedEditorGeometry.size.height))
+    }
+
+    private var comboGroups: [(held: String, items: [String])] {
+        var order: [String] = []
+        var map: [String: [String]] = [:]
+        for c in engine.profile.combos {
+            if map[c.held] == nil { order.append(c.held) }
+            map[c.held, default: []].append("\(c.key) : \(c.action.label)")
+        }
+        return order.map { ($0, map[$0] ?? []) }
+    }
+
     private var combos: some View {
-        let text = engine.profile.combos.map { "\($0.held) + \($0.key) : \($0.action.label)" }.joined(separator: "   ·   ")
-        return Text("Combinaisons : " + text)
-            .font(.system(size: 11)).foregroundStyle(Color(white: 0.7))
-            .frame(maxWidth: 1000, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: 22) {
+            ForEach(comboGroups, id: \.held) { g in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Tenir " + g.held).font(.system(size: 11, weight: .semibold)).foregroundStyle(yellow)
+                    HStack(alignment: .top, spacing: 14) {
+                        ForEach(Array(stride(from: 0, to: g.items.count, by: 6)), id: \.self) { i in
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(g.items[i..<min(i + 6, g.items.count)], id: \.self) {
+                                    Text($0).font(.system(size: 10)).foregroundStyle(Color(white: 0.72))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
