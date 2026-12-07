@@ -53,7 +53,11 @@ else
   SIGN="$(echo "$IDENTITIES" | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)"
 fi
 if [ -n "$SIGN" ]; then
-  codesign --force --sign "$SIGN" --identifier "$BUNDLE_ID" "$APP"
+  for try in 1 2 3; do
+    xattr -cr "$APP"
+    codesign --force --sign "$SIGN" --identifier "$BUNDLE_ID" "$APP" && break
+    sleep 1
+  done
   echo "Signé avec « $SIGN » (la permission Accessibilité survit aux compilations)."
 else
   codesign --force --sign - --identifier "$BUNDLE_ID" "$APP"
