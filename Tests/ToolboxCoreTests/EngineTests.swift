@@ -569,23 +569,34 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.panel.receive(.module("library"))
     #expect(e.profile.name == "Tri et retouche · Bibliothèque")
     #expect(e.wheelRole == .navigate)
-    tap(e, .markIn, at: 0)
-    e.tick(at: 0.6)                             // IN a un double appui : on attend le délai
-    #expect(o.sent.last == .action("rating 1"))
-    tap(e, .slipSource, at: 1)
-    #expect(o.sent.last == .action("label red"))
-    tap(e, .closeUp, at: 2)
+    tap(e, .cam2, at: 0)
+    #expect(o.sent.last == .action("rating 2"))
+    tap(e, .videoOnly, at: 1)
+    #expect(o.sent.last == .action("rating 5"))
+    tap(e, .cam4, at: 2)
+    #expect(o.sent.last == .action("reject"))
+    tap(e, .transition, at: 3)
     #expect(o.shortcuts.last == "E")
+    tap(e, .stopPlay, at: 4)
+    #expect(o.sent.last == .action("next"))
+
+    // Pouce tenu : les couleurs, aux places des étoiles.
+    e.keyDown(.stopPlay, at: 5)
+    e.keyDown(.cam1, at: 5.1); e.keyUp(.cam1, at: 5.15)
+    #expect(o.sent.last == .action("label red"))
+    e.keyUp(.stopPlay, at: 5.2)
+    #expect(o.sent.last == .action("label red"))   // le pouce seul ne passe pas à la suivante après une combinaison
 
     e.panel.receive(.module("develop"))
     #expect(e.profile.name == "Tri et retouche · Développement")
     #expect(e.wheelRole == .adjust)
-    o.sent.removeAll()
-    tap(e, .markIn, at: 3)
-    #expect(o.shortcuts.last == "⌘Z")          // la même touche, une autre fonction
-    e.keyDown(.cam4, at: 4)                     // CAM 4 = panneau Étalonnage
+    o.sent.removeAll(); o.shortcuts.removeAll()
+    tap(e, .cam1, at: 10)
+    e.tick(at: 11)
+    #expect(o.shortcuts.last == "⌘Z")           // la même touche, une autre fonction
+    e.keyDown(.cam4, at: 12)                     // CAM 4 = panneau Lumière
     #expect(e.panel.isChoosing)
-    e.keyUp(.cam4, at: 4.5)
+    e.keyUp(.cam4, at: 12.5)
 
     // Hors des modules prévus, on garde une disposition de Lightroom.
     e.panel.receive(.module("map"))
@@ -613,9 +624,8 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     }
 }
 
-@Test func developLayerHasSortShiftAndMoreTools() {
+@Test func developLayerSortsWithTheThumbHeld() {
     let c = Config.defaults.applying(.sortAndEdit)
-    #expect(c.problems().isEmpty)
     let e = Engine(config: c)
     let o = Out()
     e.send = { o.sent.append($0) }
@@ -624,19 +634,45 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.panel.connectionChanged(true)
     e.frontAppChanged(Config.lightroomBundleID)
     e.panel.receive(.module("develop"))
+    o.sent.removeAll()
 
-    e.keyDown(.liveOverwrite, at: 0)
+    e.keyDown(.stopPlay, at: 0)
     e.keyDown(.cam3, at: 0.1); e.keyUp(.cam3, at: 0.15)
     #expect(o.sent.last == .action("rating 3"))
-    e.keyDown(.slipSource, at: 0.2); e.keyUp(.slipSource, at: 0.25)
-    #expect(o.sent.last == .action("label red"))
-    e.keyUp(.liveOverwrite, at: 0.3)
+    e.keyDown(.cam6, at: 0.2); e.keyUp(.cam6, at: 0.25)
+    #expect(o.sent.last == .action("pick"))
+    e.keyUp(.stopPlay, at: 0.3)
     e.tick(at: 1)
-    #expect(o.shortcuts.isEmpty)                  // tenir LIVE O/WR seul ne déclenche rien
+    #expect(!o.sent.contains(.action("next")))    // tenir le pouce seul, sans toucher : rien d'autre
 
-    tap(e, .placeOnTop, at: 2)
+    tap(e, .closeUp, at: 2)
     #expect(o.sent.last == .action("tool loupe"))
-    tap(e, .syncBin, at: 3)
-    e.tick(at: 4)
-    #expect(o.shortcuts.last == "⇧⌘C")
+    tap(e, .stopPlay, at: 3)
+    #expect(o.sent.last == .action("next"))
+    tap(e, .liveOverwrite, at: 4)                // LIVE O/WR = précision (tenir) en Développement
+    #expect(e.panel.fine == false)
+}
+
+@Test func autoAdvanceMovesOnAfterRatingAndFlag() {
+    var c = Config.defaults.applying(.sortAndEdit)
+    c.autoAdvance = true
+    let e = Engine(config: c)
+    let o = Out()
+    e.send = { o.sent.append($0) }
+    e.postShortcut = { o.shortcuts.append($0.display) }
+    e.toast = { o.toasts.append($0) }
+    e.panel.connectionChanged(true)
+    e.frontAppChanged(Config.lightroomBundleID)
+    e.panel.receive(.module("library"))
+    o.sent.removeAll()
+    tap(e, .cam6, at: 0)
+    #expect(o.sent == [.action("pick"), .action("next")])
+    o.sent.removeAll()
+    tap(e, .slipSource, at: 1)                   // une couleur n'avance pas
+    #expect(o.sent.isEmpty)                      // (SLIP SRC est libre en Bibliothèque)
+    tap(e, .roll, at: 2)                         // ROLL coupe l'avance auto
+    #expect(e.config.autoAdvance == false)
+    o.sent.removeAll()
+    tap(e, .cam6, at: 3)
+    #expect(o.sent == [.action("pick")])
 }

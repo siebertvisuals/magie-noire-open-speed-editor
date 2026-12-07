@@ -587,6 +587,8 @@ struct SettingsView: View {
                    isOn: Binding(get: { model.config.presetPreview }, set: { v in model.edit { $0.presetPreview = v } }))
             Toggle("Le panneau flottant suit l'outil Lightroom (Masques : réglages locaux ; Recadrage : angle)",
                    isOn: Binding(get: { model.config.autoToolPanels }, set: { v in model.edit { $0.autoToolPanels = v } }))
+            Toggle("Passer à la photo suivante après une note, un drapeau ou un rejet",
+                   isOn: Binding(get: { model.config.autoAdvance }, set: { v in model.edit { $0.autoAdvance = v } }))
             Toggle("Laisser le Speed Editor à DaVinci Resolve quand il est ouvert",
                    isOn: Binding(get: { model.config.pauseWhenResolveRuns }, set: { v in model.edit { $0.pauseWhenResolveRuns = v } }))
             Section("Disposition Lightroom") {

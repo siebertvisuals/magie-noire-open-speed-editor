@@ -397,6 +397,9 @@ public final class Engine {
         case .lightroom(let c):
             send(.action(c))
             if !profile.panel || !isSilentInPanel(c) { toast(spec.label) }
+            if config.autoAdvance, ["rating", "pick", "reject", "unflag"].contains(where: { c.hasPrefix($0) }) {
+                send(.action("next"))
+            }
         case .shortcut(let s):
             postShortcut(s)
         case .reset:
@@ -434,6 +437,9 @@ public final class Engine {
             openMenu(id, opener: key)
         case .presets:
             openPresets(opener: key)
+        case .autoAdvance:
+            config.autoAdvance.toggle()
+            toast(config.autoAdvance ? "Avance auto : activée" : "Avance auto : coupée")
         case .curve:
             openCurve(opener: key)
         case .grade:
