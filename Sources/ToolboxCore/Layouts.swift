@@ -19,7 +19,7 @@ public enum LightroomLayout: String, CaseIterable, Sendable {
         case .classic:
             "Les mêmes touches partout : étoiles sur CAM 1 à 5, groupes de curseurs sur TRIM IN/OUT, SLIP SRC/DEST."
         case .sortAndEdit:
-            "Bibliothèque : étoiles sur IN à ROLL, couleurs sur SLIP SRC à SMTH CUT, pick/reject, vues. Développement : CAM 1 à 9 ouvrent les panneaux dans l'ordre de Lightroom, plus courbe, roues, masques, retouche, recadrage ; tenir LIVE O/WR donne le tri (étoiles, drapeaux, couleurs, photo suivante)."
+            "Bibliothèque : étoiles sur IN à ROLL, couleurs sur SLIP SRC à SMTH CUT, pick/reject, vues, collection rapide, piles, rotation, export. Développement : CAM 1 à 9 ouvrent les panneaux dans l'ordre de Lightroom, plus courbe, roues, masques, retouche, recadrage ; tenir LIVE O/WR donne le tri (étoiles, drapeaux, couleurs, photo suivante)."
         }
     }
 
@@ -45,18 +45,21 @@ public enum LightroomLayout: String, CaseIterable, Sendable {
         keys: [
             "ESC": b("escape"),
             "FULL VIEW": b("keymap"),
-            // Rangée du haut : drapeaux.
+            // Bloc haut gauche : drapeaux, puis vues.
             "SMART INSRT": b("lr:pick | Retenir"),
             "APPND": b("lr:reject | Rejeter"),
             "RIPL O/WR": b("lr:unflag | Sans drapeau"),
-            // Vues.
             "CLOSE UP": b("key:E | Loupe"),
             "PLACE ON TOP": b("key:G | Grille"),
             "SRC O/WR": b("key:C | Comparer"),
-            "RIPL DEL": b("key:N | Sélection"),
-            // Copier / coller les réglages.
+            // Rangée du milieu : sélection et organisation.
+            "TRANS": b("key:N | Sélection"),
+            "SPLIT": b("key:B | Collection rapide", double: "key:⌘B | Afficher la collection rapide"),
+            "SNAP": b("key:⌘G | Empiler", double: "key:⇧⌘G | Dépiler"),
+            "RIPL DEL": b("key:Z | Zoom"),
+            // Réglages : copier, coller.
             "SYNC BIN": b("key:⇧⌘C | Copier les réglages"),
-            "AUDIO LEVEL": b("key:⇧⌘V | Coller les réglages"),
+            "AUDIO LEVEL": b("key:⇧⌘V | Coller les réglages", double: "key:⇧⌘S | Synchroniser les réglages"),
             // Étoiles : cinq touches voisines.
             "IN": b("lr:rating 1", double: "lr:rating 0"),
             "OUT": b("lr:rating 2"),
@@ -70,14 +73,20 @@ public enum LightroomLayout: String, CaseIterable, Sendable {
             "CUT": b("lr:label blue"),
             "DIS": b("lr:label purple"),
             "SMTH CUT": b("lr:label none | Sans étiquette"),
-            // Les mêmes notes au pavé central, pour garder les habitudes.
-            "CAM 1": b("lr:rating 1"), "CAM 2": b("lr:rating 2"), "CAM 3": b("lr:rating 3"),
-            "CAM 4": b("lr:rating 4"), "CAM 5": b("lr:rating 5"),
-            "CAM 6": b("lr:pick", double: "lr:unflag"), "CAM 7": b("lr:reject"),
-            "CAM 8": b("key:⌥⇧⌘E | Exporter (réglages précédents)"), "CAM 9": b("menu:lightroom"),
+            // Pavé central : pivoter, exporter, affichage.
+            "CAM 1": b("lr:rotate left | Pivoter à gauche"),
+            "CAM 2": b("lr:rotate right | Pivoter à droite"),
+            "CAM 3": b("key:⌘E | Modifier dans Photoshop"),
+            "CAM 4": b("lr:module develop | Développement"),
+            "CAM 5": b("key:⌥⇧⌘E | Exporter (réglages précédents)"),
+            "CAM 6": b("key:⇧⌘E | Exporter…"),
+            "CAM 7": b("key:I | Infos de la vue"),
+            "CAM 8": b("key:L | Éteindre les lumières"),
+            "CAM 9": b("menu:lightroom"),
+            // Colonne de droite : photo par photo, défilement.
             "LIVE O/WR": b("wheelhold:scroll"),
-            "VIDEO ONLY": b("lr:rotate left | Pivoter à gauche"),
-            "AUDIO ONLY": b("lr:rotate right | Pivoter à droite"),
+            "VIDEO ONLY": b("lr:previous | Photo précédente"),
+            "AUDIO ONLY": b("lr:next | Photo suivante"),
             "STOP/PLAY": b("panel"),
             // Modules.
             "SOURCE": b("lr:module library | Bibliothèque"),
