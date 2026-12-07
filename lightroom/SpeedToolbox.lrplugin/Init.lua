@@ -401,6 +401,26 @@ local function handle(line)
     pushValue(a)
   elseif cmd == 'do' then
     doAction(a, b)
+  elseif cmd == 'check' then
+    if not inDevelop() then return end
+    local function exists(id)
+      local ok, v = LrTasks.pcall(LrDevelopController.getValue, id)
+      return ok and type(v) == 'number'
+    end
+    local maskTool = ST.lastTool == 'masking' or ST.lastTool == 'gradient' or ST.lastTool == 'circularGradient' or ST.lastTool == 'localized'
+    local found, untested, missing = 0, 0, {}
+    for id in string.gmatch(a, '[^,]+') do
+      local present = exists(id)
+      if not present and string.sub(id, 1, 6) == 'local_' then present = exists(id .. '2012') end
+      if present then
+        found = found + 1
+      elseif string.sub(id, 1, 6) == 'local_' and not maskTool then
+        untested = untested + 1
+      else
+        missing[#missing + 1] = id
+      end
+    end
+    send('check ' .. found .. ' ' .. untested .. ' ' .. (#missing > 0 and table.concat(missing, ',') or '-'))
   elseif cmd == 'curve-get' then
     curveGet(a)
   elseif cmd == 'curve-set' then

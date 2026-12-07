@@ -129,6 +129,19 @@ public final class Engine {
     @ObservationIgnored private var menuAccumulator = 0
     @ObservationIgnored private var navAccumulator = 0
 
+    /// Saisie numérique ouverte pour le curseur actif.
+    public struct ValueEntry: Equatable, Sendable {
+        public var name: String
+        public var id: String
+        public var current: Double?
+        public var min: Double
+        public var max: Double
+        public var decimals: Int
+    }
+    public private(set) var valueEntry: ValueEntry?
+    /// Touche tenue qui sert de Maj (elle a des combinaisons) : le mini-HUD et les LED la suivent.
+    public private(set) var shiftKey: Key?
+
     public var stepsPerMenuRow = 4
     public var stepsPerPhoto = 8
     public var stepsPerPresetRow = 2
@@ -210,6 +223,7 @@ public final class Engine {
         holding = [:]; consumed = []; down = []
         detector.reset()
         menu = nil
+        valueEntry = nil
         if presets != nil { closePresets(keep: false) }
         if curve != nil { closeCurve(keep: true) }
         if grade != nil { closeGrade(keep: true) }
@@ -220,7 +234,7 @@ public final class Engine {
 
     public func keyDown(_ key: Key, at t: TimeInterval) {
         if suspended { onSuspendedKey(key); return }
-        defer { if !down.contains(key) { down.append(key) } }
+        defer { if !down.contains(key) { down.append(key) }; updateShift() }
 
         if curve != nil, curveKey(key) { consumed.insert(key); return }
         if grade != nil, gradeKey(key) { consumed.insert(key); return }
@@ -274,6 +288,7 @@ public final class Engine {
     public func keyUp(_ key: Key, at t: TimeInterval) {
         if suspended { return }
         down.removeAll { $0 == key }
+        defer { updateShift() }
         if consumed.remove(key) != nil {
             _ = detector.up(key, at: t)
             return
@@ -407,7 +422,8 @@ public final class Engine {
         case .origin:
             panel.restoreOrigin()
         case .escape:
-            if keyMapVisible { keyMapVisible = false; onOverlayChange() }
+            if valueEntry != nil { closeValueEntry() }
+            else if keyMapVisible { keyMapVisible = false; onOverlayChange() }
             else if profile.panel { panel.escape() }
         case .group(let label):
             // Hors « tenir » (menu, combinaison) : ouvre et valide le dernier curseur.
@@ -437,6 +453,8 @@ public final class Engine {
             openMenu(id, opener: key)
         case .presets:
             openPresets(opener: key)
+        case .value:
+            openValueEntry()
         case .autoAdvance:
             config.autoAdvance.toggle()
             toast(config.autoAdvance ? "Avance auto : activée" : "Avance auto : coupée")
@@ -453,6 +471,66 @@ public final class Engine {
         case .presetApply, .wait, .none:
             break   // « preset:apply » ne s'utilise que pendant le parcours des préréglages
         }
+    }
+
+    // MARK: Saisie numérique, LED, Maj
+
+    public func openValueEntry() {
+        guard profile.panel, panel.inDevelop, panel.connected, !panel.isChoosing else { toast("Saisie : passez en Développement"); return }
+        let p = panel.activeParam
+        valueEntry = ValueEntry(name: p.name, id: p.id, current: panel.values[p.id], min: p.min, max: p.max, decimals: p.decimals)
+        onOverlayChange()
+    }
+
+    /// Valide la valeur tapée (virgule ou point) ; faux si le texte n'est pas un nombre.
+    @discardableResult
+    public func submitValue(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        guard valueEntry != nil, let v = Double(t) else { return false }
+        valueEntry = nil
+        panel.setActive(v)
+        onOverlayChange()
+        return true
+    }
+
+    public func closeValueEntry() {
+        guard valueEntry != nil else { return }
+        valueEntry = nil
+        onOverlayChange()
+    }
+
+    private func updateShift() {
+        let new = down.last { k in profile.combos.contains { $0.held == k.label } }
+        if new != shiftKey { shiftKey = new; onOverlayChange() }
+    }
+
+    /// Touches dont la LED doit être allumée : touches tenues, touches de la couche Maj, avance auto.
+    public func activeLEDs() -> Set<Key> {
+        var s = Set<Key>()
+        for (k, a) in holding where a.isHold { s.insert(k) }
+        if let sh = shiftKey {
+            s.insert(sh)
+            for c in profile.combos where c.held == sh.label {
+                if let k = Key.allCases.first(where: { $0.label == c.key }) { s.insert(k) }
+            }
+        }
+        if config.autoAdvance, profile.panel { s.insert(.cut) }
+        return s.filter { $0.led != nil }
+    }
+
+    /// Libellé d'une touche pour le mini-HUD : la couche Maj quand une touche Maj est tenue.
+    public func hudLabel(_ key: Key) -> (text: String, dimmed: Bool) {
+        if let sh = shiftKey {
+            if let c = profile.combo(held: sh, key: key) { return (c.label, false) }
+            return (key == sh ? profile.binding(key)?.press?.label ?? "" : "", true)
+        }
+        return (profile.binding(key)?.press?.label ?? "", false)
+    }
+
+    /// Le Maj tenu est une vraie touche de couche (pas un groupe de curseurs) : le mini-HUD s'affiche tout seul.
+    public var shiftIsLayer: Bool {
+        guard let sh = shiftKey else { return false }
+        return !(profile.binding(sh)?.press?.action.isHold ?? false)
     }
 
     // MARK: Préréglages

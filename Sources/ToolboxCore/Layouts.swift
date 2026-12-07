@@ -88,7 +88,7 @@ public enum LightroomLayout: String, CaseIterable, Sendable {
             "OUT": b("key:⌥⇧⌘E | Exporter (réglages précédents)"),
             "TRIM IN": b("key:⌘E | Modifier dans Photoshop"),
             "TRIM OUT": b("key:⇧⌘S | Synchroniser les réglages"),
-            "ROLL": b("advance"),
+            "CUT": b("advance"),
             // Rangée des vues, à portée de la main.
             "TRANS": b("key:E | Loupe"),
             "SPLIT": b("key:G | Grille"),
@@ -137,6 +137,7 @@ public enum LightroomLayout: String, CaseIterable, Sendable {
             "SLIP DEST": b("key:F | Plein écran"),
             "TRANS DUR": b("key:O | Superposition"),
             "CUT": b("advance"),
+            "DIS": b("value"),
             "SMTH CUT": b("preset:apply"),
             // Rangée des groupes : recadrage et mixage couleur.
             "TRANS": b("group:Recadrage"),

@@ -82,7 +82,7 @@ link.onMessage = { msg in
         module = m
         log("Lightroom : module \(m)\(m == "develop" ? "" : " (passez en Développement pour régler)")")
         if m == "develop" { link.send(.get(param.id)) }
-    case .pong, .presets, .curve, .tool, .range: break
+    case .pong, .presets, .curve, .tool, .range, .check: break
     case .error(let e): log("Lightroom : erreur \(e)"); sentAt = nil
     case .unknown(let l): log("Lightroom : message inconnu « \(l) »")
     }

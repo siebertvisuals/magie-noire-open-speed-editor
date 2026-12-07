@@ -25,7 +25,7 @@ final class OverlayPanel<Content: View> {
 
     var isShown: Bool { panel.isVisible && panel.alphaValue > 0 }
 
-    enum Placement { case nearMouse, center, topCenter }
+    enum Placement { case nearMouse, center, topCenter, bottomRight }
 
     func show(_ placement: Placement) {
         let size = host.fittingSize
@@ -37,6 +37,7 @@ final class OverlayPanel<Content: View> {
         case .nearMouse: o = NSPoint(x: mouse.x + 28, y: mouse.y - 28 - size.height)
         case .center: o = NSPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2)
         case .topCenter: o = NSPoint(x: f.midX - size.width / 2, y: f.maxY - size.height - 24)
+        case .bottomRight: o = NSPoint(x: f.maxX - size.width - 24, y: f.minY + 24)
         }
         o.x = min(max(o.x, f.minX + 8), f.maxX - size.width - 8)
         o.y = min(max(o.y, f.minY + 8), f.maxY - size.height - 8)

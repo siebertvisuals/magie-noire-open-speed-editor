@@ -589,6 +589,11 @@ struct SettingsView: View {
                    isOn: Binding(get: { model.config.autoToolPanels }, set: { v in model.edit { $0.autoToolPanels = v } }))
             Toggle("Passer à la photo suivante après une note, un drapeau ou un rejet",
                    isOn: Binding(get: { model.config.autoAdvance }, set: { v in model.edit { $0.autoAdvance = v } }))
+            Picker("Mini-HUD de la couche active", selection: Binding(get: { model.config.hudMode }, set: { v in model.edit { $0.hudMode = v } })) {
+                Text("Discret : au changement de couche et pouce tenu").tag("auto")
+                Text("Toujours affiché dans Lightroom").tag("always")
+                Text("Jamais").tag("off")
+            }
             Toggle("Laisser le Speed Editor à DaVinci Resolve quand il est ouvert",
                    isOn: Binding(get: { model.config.pauseWhenResolveRuns }, set: { v in model.edit { $0.pauseWhenResolveRuns = v } }))
             Section("Disposition Lightroom") {

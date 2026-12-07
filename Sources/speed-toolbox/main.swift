@@ -42,6 +42,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var presetPanel: OverlayPanel<PresetBrowserView>!
     var curvePanel: OverlayPanel<CurveView>!
     var gradePanel: OverlayPanel<GradeView>!
+    var hudPanel: OverlayPanel<LayerHUDView>!
+    var entryController: ValueEntryController!
+    var ledsShown: LEDs?
+    var ledsReady = false
+    var hudUntil = Date.distantPast
+    var lastHUDProfile = ""
     let gradeHover = HoverMap()
     var toastPanel: OverlayPanel<ToastView>!
     let toastModel = ToastModel()
@@ -64,6 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         curvePanel = OverlayPanel(CurveView(engine: engine))
         gradePanel = OverlayPanel(GradeView(engine: engine, hover: gradeHover))
         toastPanel = OverlayPanel(ToastView(model: toastModel))
+        hudPanel = OverlayPanel(LayerHUDView(engine: engine))
+        entryController = ValueEntryController(engine: engine)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         loadConfig()
@@ -105,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             switch msg {
             case .error(let e): log("Lightroom : erreur \(e)")
             case .module(let m): log("Lightroom : module \(m)")
+            case .check(let f, let u, let miss): showCheckResult(found: f, untested: u, missing: miss)
             default: break
             }
             engine.receive(msg)
@@ -123,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             guard let self else { return }
             reauthTimer?.invalidate()
             session.forgetHeldKeys()
+            ledsReady = false
             deviceText = "Speed Editor : non connecté"
             battery = nil
             log("Speed Editor déconnecté.")
@@ -135,6 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             engine.tick(at: ProcessInfo.processInfo.systemUptime)
             engine.panel.flush()
             hoverTick()
+            syncLEDs()
         }
 
         let ws = NSWorkspace.shared.notificationCenter
@@ -305,6 +316,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let timeout = try session.authenticate()
             try session.setJogMode(.relative)
             try session.setLEDs([])
+            ledsShown = []
+            ledsReady = true
             updateJogLEDs()
             skipFirstJog = true
             stepper.reset()
@@ -447,6 +460,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 armHideTimer()
             }
             if engine.wheelRole != shownRole { updateJogLEDs(); refreshMenu() }
+            updateHUD()
+            updateEntry()
+        }
+    }
+
+    // MARK: LED, mini-HUD, saisie, vérification
+
+    /// Allume les LED des touches tenues, de la couche Maj et de l'avance auto.
+    func syncLEDs() {
+        guard ledsReady, transport.isConnected else { return }
+        var want = LEDs()
+        for k in engine.activeLEDs() { if let l = k.led { want.insert(l) } }
+        guard want != ledsShown else { return }
+        do { try session.setLEDs(want); ledsShown = want } catch { ledsReady = false }
+    }
+
+    func updateHUD() {
+        let mode = engine.config.hudMode
+        let inApp = engine.profile.panel && !engine.profile.apps.isEmpty
+        var want = false
+        switch mode {
+        case "always": want = inApp
+        case "off": want = false
+        default:
+            if engine.profile.name != lastHUDProfile {
+                lastHUDProfile = engine.profile.name
+                if inApp {
+                    hudUntil = Date().addingTimeInterval(3)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.1) { [weak self] in self?.updateHUD() }
+                }
+            }
+            want = inApp && (engine.shiftIsLayer || hudUntil > Date())
+        }
+        if want {
+            if hudPanel.isShown { hudPanel.relayout() } else { hudPanel.show(.bottomRight) }
+        } else {
+            hudPanel.hide(animated: true)
+        }
+    }
+
+    func updateEntry() {
+        if let e = engine.valueEntry {
+            if !entryController.isShown { entryController.show(e) }
+        } else {
+            entryController.hide()
+        }
+    }
+
+    @objc func checkParams() {
+        guard engine.panel.connected else { showToast("Lightroom : plugin non connecté"); return }
+        guard engine.panel.inDevelop else { showToast("Passez en Développement pour vérifier les réglages"); return }
+        var ids: [String] = []
+        for (_, params) in Catalog.known { for p in params where !ids.contains(p.id) { ids.append(p.id) } }
+        for g in Catalog.masking { for p in g.params where !ids.contains(p.id) { ids.append(p.id) } }
+        for w in Engine.GradeEditor.wheels { for id in [w.hue, w.sat, w.lum] where !ids.contains(id) { ids.append(id) } }
+        _ = link.send(.check(ids))
+        showToast("Vérification des réglages…")
+    }
+
+    func showCheckResult(found: Int, untested: Int, missing: [String]) {
+        log("Vérification : \(found) trouvés, \(untested) locaux non testés, introuvables : \(missing.joined(separator: ", "))")
+        DispatchQueue.main.async {
+            let alert = NSAlert()
+            alert.messageText = missing.isEmpty ? "Tous les réglages répondent" : "\(missing.count) réglage(s) introuvable(s)"
+            var info = "\(found) réglages trouvés dans cette version de Lightroom."
+            if !missing.isEmpty { info += "\n\nIntrouvables :\n" + missing.joined(separator: "\n") }
+            if untested > 0 { info += "\n\n\(untested) réglages de masque non testés : ouvrez l'outil Masques avec un masque sélectionné, puis relancez la vérification." }
+            alert.informativeText = info
+            alert.runModal()
         }
     }
 
@@ -503,6 +585,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             menu.addItem(item)
         }
         command("Réglages…", #selector(openSettings), ",")
+        command("Vérifier les réglages Lightroom", #selector(checkParams))
         command("Ajouter les nouveautés par défaut", #selector(addDefaults))
         command("Ouvrir le fichier de configuration", #selector(openConfig))
         command("Recharger la configuration", #selector(reloadConfig), "r")

@@ -670,9 +670,81 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     o.sent.removeAll()
     tap(e, .slipSource, at: 1)                   // une couleur n'avance pas
     #expect(o.sent.isEmpty)                      // (SLIP SRC est libre en Bibliothèque)
-    tap(e, .roll, at: 2)                         // ROLL coupe l'avance auto
+    tap(e, .cut, at: 2)                          // CUT coupe l'avance auto
     #expect(e.config.autoAdvance == false)
     o.sent.removeAll()
     tap(e, .cam6, at: 3)
     #expect(o.sent == [.action("pick")])
+}
+
+// MARK: Saisie numérique, LED, mini-HUD, vérification
+
+private func developEngine() -> (Engine, Out) {
+    let e = Engine(config: Config.defaults.applying(.sortAndEdit))
+    let o = Out()
+    e.send = { o.sent.append($0) }
+    e.postShortcut = { o.shortcuts.append($0.display) }
+    e.toast = { o.toasts.append($0) }
+    e.panel.connectionChanged(true)
+    e.frontAppChanged(Config.lightroomBundleID)
+    e.panel.receive(.module("develop"))
+    return (e, o)
+}
+
+@Test func typedValueIsClampedAndSent() {
+    let (e, o) = developEngine()
+    e.panel.receive(.value("Exposure2012", 0.5))
+    tap(e, .dissolve, at: 0)                       // DIS = saisir une valeur
+    #expect(e.valueEntry?.id == "Exposure2012")
+    #expect(e.valueEntry?.current == 0.5)
+    #expect(!e.submitValue("abc"))
+    #expect(e.valueEntry != nil)                   // texte invalide : la saisie reste ouverte
+    #expect(e.submitValue("1,5"))
+    #expect(o.sent.last == .set("Exposure2012", 1.5))
+    #expect(e.valueEntry == nil)
+
+    tap(e, .dissolve, at: 1)
+    #expect(e.submitValue("9"))
+    #expect(o.sent.last == .set("Exposure2012", 5))   // borné à la plage
+    tap(e, .dissolve, at: 2)
+    tap(e, .escape, at: 3)                         // ESC ferme sans rien envoyer
+    #expect(e.valueEntry == nil)
+    #expect(o.sent.last == .set("Exposure2012", 5))
+}
+
+@Test func ledsFollowHeldKeysShiftAndAutoAdvance() {
+    let (e, _) = developEngine()
+    #expect(e.activeLEDs().isEmpty)
+    e.keyDown(.cam4, at: 0)                        // panneau tenu
+    #expect(e.activeLEDs() == [.cam4])
+    e.keyUp(.cam4, at: 0.5)
+    e.keyDown(.stopPlay, at: 1)                    // pouce tenu : la couche tri s'allume
+    let leds = e.activeLEDs()
+    #expect(leds.contains(.cam1) && leds.contains(.videoOnly) && leds.contains(.liveOverwrite))
+    #expect(!leds.contains(.stopPlay))             // STOP/PLAY n'a pas de LED
+    e.keyUp(.stopPlay, at: 1.2)
+    #expect(e.activeLEDs().isEmpty)
+    tap(e, .cut, at: 2)                            // CUT allume l'avance auto
+    #expect(e.activeLEDs() == [.cut])
+}
+
+@Test func miniHudShowsTheShiftedLayer() {
+    let (e, _) = developEngine()
+    #expect(e.hudLabel(.cam1).text == "Annuler")
+    #expect(!e.shiftIsLayer)
+    e.keyDown(.stopPlay, at: 0)
+    #expect(e.shiftIsLayer)
+    #expect(e.hudLabel(.cam1).text == "1 étoile")
+    #expect(e.hudLabel(.cam1).dimmed == false)
+    #expect(e.hudLabel(.rippleDelete).dimmed)       // sans rôle dans la couche tri
+    e.keyUp(.stopPlay, at: 0.2)
+    #expect(e.hudLabel(.cam1).text == "Annuler")
+    e.keyDown(.transition, at: 1)                   // TRANS est un groupe : pas une couche
+    #expect(!e.shiftIsLayer)
+}
+
+@Test func checkMessageRoundTrip() {
+    #expect(PluginMessage(line: "check 58 6 Foo,Bar") == .check(found: 58, untested: 6, missing: ["Foo", "Bar"]))
+    #expect(PluginMessage(line: "check 64 0 -") == .check(found: 64, untested: 0, missing: []))
+    #expect(PluginCommand.check(["A", "B"]).line == "check A,B")
 }

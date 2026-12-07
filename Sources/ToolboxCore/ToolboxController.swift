@@ -208,6 +208,18 @@ public final class ToolboxController {
         onActivity()
     }
 
+    /// Valeur tapée au clavier pour le curseur actif (bornée à sa plage).
+    public func setActive(_ v: Double) {
+        guard inDevelop, !isChoosing, connected else { onActivity(); return }
+        flush()
+        let p = activeParam
+        if origin == nil { origin = values[p.id] }
+        let clamped = min(max(v, p.min), p.max)
+        values[p.id] = clamped
+        send(.set(p.id, clamped))
+        onActivity()
+    }
+
     /// Envoie les crans accumulés (appelé toutes les ~16 ms par l'app).
     public func flush() {
         guard pendingSteps != 0, connected, case .adjusting = mode else { return }
@@ -240,7 +252,7 @@ public final class ToolboxController {
             pendingSteps = 0
             if inDevelop { requestValues(of: shownGroupIndex) }
             onModuleChange(m)
-        case .pong, .error, .unknown, .presets, .curve:
+        case .pong, .error, .unknown, .presets, .curve, .check:
             break
         }
     }

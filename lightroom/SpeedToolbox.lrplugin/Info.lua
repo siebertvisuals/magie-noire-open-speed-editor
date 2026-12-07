@@ -14,5 +14,5 @@ return {
   LrLibraryMenuItems = {
     { title = 'Speed Toolbox : état', file = 'Status.lua' },
   },
-  VERSION = { major = 0, minor = 2, revision = 4 },
+  VERSION = { major = 0, minor = 2, revision = 5 },
 }

@@ -49,6 +49,8 @@ public enum PluginCommand: Equatable, Sendable {
     case curveGet(String)
     /// Applique la courbe d'un canal (le dernier envoi gagne côté plugin).
     case curveSet(String, [CurvePoint])
+    /// Demande au plugin lesquels de ces réglages existent dans cette version de Lightroom.
+    case check([String])
 
     public var line: String {
         switch self {
@@ -66,6 +68,7 @@ public enum PluginCommand: Equatable, Sendable {
         case .presetCancel: "preset-cancel"
         case .curveGet(let c): "curve-get \(c)"
         case .curveSet(let c, let p): "curve-set \(c) \(CurvePoint.encode(p))"
+        case .check(let ids): "check \(ids.joined(separator: ","))"
         }
     }
 }
@@ -84,6 +87,8 @@ public enum PluginMessage: Equatable, Sendable {
     case tool(String)
     /// Bornes réelles d'un réglage, d'après Lightroom.
     case range(String, Double, Double)
+    /// Résultat de la vérification : réglages trouvés, réglages locaux non testables, réglages introuvables.
+    case check(found: Int, untested: Int, missing: [String])
     case unknown(String)
 
     public init(line raw: String) {
@@ -102,6 +107,11 @@ public enum PluginMessage: Equatable, Sendable {
             if let v = Double(parts[2]) { self = .value(parts[1], v) } else { self = .unknown(line) }
         case "tool" where parts.count >= 2:
             self = .tool(parts[1])
+        case "check":
+            let t = line.split(separator: " ").map(String.init)
+            if t.count >= 4, let f = Int(t[1]), let u = Int(t[2]) {
+                self = .check(found: f, untested: u, missing: t[3] == "-" ? [] : t[3].split(separator: ",").map(String.init))
+            } else { self = .unknown(line) }
         case "range" where parts.count == 3:
             let b = parts[2].split(separator: " ").compactMap { Double($0) }
             if b.count == 2 { self = .range(parts[1], b[0], b[1]) } else { self = .unknown(line) }
