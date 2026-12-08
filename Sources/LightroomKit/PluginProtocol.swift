@@ -41,7 +41,8 @@ public enum PluginCommand: Equatable, Sendable {
     case presetsList
     /// 0 = réglages d'origine, n = n-ième préréglage de la liste (aperçu en direct).
     case presetPreview(Int)
-    case presetCommit
+    /// Valide l'aperçu : le n-ième préréglage est appliqué aussi aux autres photos sélectionnées.
+    case presetCommit(Int)
     /// Applique le n-ième préréglage de la liste (sans aperçu préalable).
     case presetApply(Int)
     case presetCancel
@@ -63,7 +64,7 @@ public enum PluginCommand: Equatable, Sendable {
         case .action(let a): "do \(a)"
         case .presetsList: "presets"
         case .presetPreview(let n): "preset-preview \(n)"
-        case .presetCommit: "preset-commit"
+        case .presetCommit(let n): "preset-commit \(n)"
         case .presetApply(let n): "preset-apply \(n)"
         case .presetCancel: "preset-cancel"
         case .curveGet(let c): "curve-get \(c)"

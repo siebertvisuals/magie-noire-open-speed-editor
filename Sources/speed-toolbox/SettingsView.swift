@@ -57,7 +57,7 @@ private let suggestions: [(String, [(String, String)])] = [
         ("Précis (tenir)", "fine"), ("Groupe Lumière (tenir)", "group:Lumière"), ("Groupe Couleur (tenir)", "group:Couleur"),
         ("Groupe Présence (tenir)", "group:Présence"), ("Groupe Détail (tenir)", "group:Détail"),
         ("Groupe Étalonnage (tenir)", "group:Étalonnage"), ("Groupe Courbe (tenir)", "group:Courbe"),
-        ("Groupe Recadrage (tenir)", "group:Recadrage"), ("Préréglages", "presets"), ("Appliquer le préréglage", "preset:apply"), ("Courbe des tonalités", "curve"), ("Roues d'étalonnage", "grade"),
+        ("Groupe Recadrage (tenir)", "group:Recadrage"), ("Préréglages", "presets"), ("Préréglages favoris", "presets:fav"), ("Mode composition", "compose"), ("Appliquer le préréglage", "preset:apply"), ("Courbe des tonalités", "curve"), ("Roues d'étalonnage", "grade"),
         ("Molette : réglage", "wheel:adjust"), ("Molette : navigation", "wheel:navigate"), ("Molette : défilement", "wheel:scroll"),
         ("Navigation (tenir)", "wheelhold:navigate"), ("Panneau épinglé", "panel"),
     ]),
@@ -601,6 +601,14 @@ struct SettingsView: View {
                 Text("Par réglage : Teinte, Saturation, Luminance").tag("kind")
                 Text("Par couleur : Rouge, Orange, Jaune…").tag("color")
             }
+            Slider(value: Binding(get: { model.config.panelScale }, set: { v in model.edit { $0.panelScale = (v * 20).rounded() / 20 } }), in: 0.6...1.2) {
+                Text("Taille des panneaux flottants : \(Int(model.config.panelScale * 100)) %")
+            }
+            Picker("Placement des panneaux", selection: Binding(get: { model.config.panelPlacement }, set: { v in model.edit { $0.panelPlacement = v } })) {
+                Text("À gauche de l'écran, déplaçables (la position est retenue)").tag("anchored")
+                Text("Près de la souris").tag("mouse")
+            }
+            Button("Replacer les panneaux à leur place d'origine") { OverlayPanel<ToastView>.resetSavedPositions() }
             Picker("Mini-HUD de la couche active", selection: Binding(get: { model.config.hudMode }, set: { v in model.edit { $0.hudMode = v } })) {
                 Text("Discret : au changement de couche et pouce tenu").tag("auto")
                 Text("Toujours affiché dans Lightroom").tag("always")

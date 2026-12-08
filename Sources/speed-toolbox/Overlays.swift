@@ -3,19 +3,50 @@ import SpeedEditorKit
 import SwiftUI
 import ToolboxCore
 
-/// Fenêtre d'affichage non activante, au-dessus du plein écran, transparente aux clics.
+/// Fenêtre d'affichage non activante, au-dessus du plein écran.
 /// Reçoit le clic même quand l'app n'est pas au premier plan (Lightroom reste devant).
 private final class ClickThroughHost<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+/// Taille des panneaux, réglable dans les Réglages.
+final class PanelScale: ObservableObject {
+    static let shared = PanelScale()
+    @Published var k: CGFloat = 0.8
+}
+
+/// Dessine le contenu à l'échelle choisie, sans flou (c'est du vecteur), et prend la taille réduite.
+struct Scaled<C: View>: View {
+    @ObservedObject var scale = PanelScale.shared
+    let content: C
+    var onSize: () -> Void
+    @State private var size: CGSize = .zero
+
+    var body: some View {
+        let k = scale.k
+        content.fixedSize()
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size = $0; DispatchQueue.main.async(execute: onSize) }
+            .scaleEffect(k, anchor: .topLeading)
+            .frame(width: size == .zero ? nil : size.width * k, height: size == .zero ? nil : size.height * k, alignment: .topLeading)
+            .onChange(of: k) { DispatchQueue.main.async(execute: onSize) }
+    }
+}
+
+nonisolated(unsafe) var overlayPlacementMode = "anchored"
+
 final class OverlayPanel<Content: View> {
     let panel: NSPanel
-    let host: NSHostingView<Content>
+    let host: NSHostingView<Scaled<Content>>
+    /// Nom sous lequel la position choisie par l'utilisateur est retenue ; nil = jamais déplaçable.
+    let id: String?
+    /// « anchored » : à gauche de l'écran, ou là où l'utilisateur l'a laissé ; « mouse » : près de la souris.
+    private var programmatic = false
     /// Vrai : le panneau reçoit la souris (roues d'étalonnage). Sinon la souris le traverse.
     var interactive: Bool { get { !panel.ignoresMouseEvents } set { panel.ignoresMouseEvents = !newValue } }
 
-    init(_ content: Content) {
+    /// `id` non nil : le panneau se déplace en le tirant par son fond, et sa position est mémorisée.
+    init(_ content: Content, id: String? = nil) {
+        self.id = id
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
                         styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         panel.isFloatingPanel = true
@@ -24,15 +55,37 @@ final class OverlayPanel<Content: View> {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = id == nil
+        panel.isMovableByWindowBackground = id != nil
         panel.hidesOnDeactivate = false
-        host = ClickThroughHost(rootView: content)
+        var resize: () -> Void = {}
+        host = ClickThroughHost(rootView: Scaled(content: content, onSize: { resize() }))
         panel.contentView = host
+        resize = { [weak self] in self?.relayout() }
+        if id != nil {
+            NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
+                guard let self, !programmatic, panel.isVisible, let id = self.id else { return }
+                UserDefaults.standard.set([panel.frame.minX, panel.frame.maxY], forKey: "panelPos.\(id)")
+            }
+        }
     }
 
     var isShown: Bool { panel.isVisible && panel.alphaValue > 0 }
 
     enum Placement { case nearMouse, center, topCenter, bottomRight }
+
+    /// Oublie toutes les positions retenues.
+    static func resetSavedPositions() {
+        for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("panelPos.") {
+            UserDefaults.standard.removeObject(forKey: k)
+        }
+    }
+
+    private func setFrame(_ f: NSRect) {
+        programmatic = true
+        panel.setFrame(f, display: true)
+        programmatic = false
+    }
 
     func show(_ placement: Placement) {
         let size = host.fittingSize
@@ -40,15 +93,25 @@ final class OverlayPanel<Content: View> {
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         let f = screen?.visibleFrame ?? .zero
         var o: NSPoint
-        switch placement {
-        case .nearMouse: o = NSPoint(x: mouse.x + 28, y: mouse.y - 28 - size.height)
-        case .center: o = NSPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2)
-        case .topCenter: o = NSPoint(x: f.midX - size.width / 2, y: f.maxY - size.height - 24)
-        case .bottomRight: o = NSPoint(x: f.maxX - size.width - 24, y: f.minY + 24)
+        if let id, overlayPlacementMode == "anchored" {
+            if let saved = UserDefaults.standard.array(forKey: "panelPos.\(id)") as? [Double], saved.count == 2,
+               NSScreen.screens.contains(where: { $0.visibleFrame.contains(NSPoint(x: saved[0] + 20, y: saved[1] - 20)) }) {
+                o = NSPoint(x: saved[0], y: saved[1] - size.height)
+            } else {
+                // Par défaut : le bord gauche de l'écran, hors de la photo, un peu sous le haut.
+                o = NSPoint(x: f.minX + 16, y: f.maxY - 90 - size.height)
+            }
+        } else {
+            switch placement {
+            case .nearMouse: o = NSPoint(x: mouse.x + 28, y: mouse.y - 28 - size.height)
+            case .center: o = NSPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2)
+            case .topCenter: o = NSPoint(x: f.midX - size.width / 2, y: f.maxY - size.height - 24)
+            case .bottomRight: o = NSPoint(x: f.maxX - size.width - 24, y: f.minY + 24)
+            }
         }
-        o.x = min(max(o.x, f.minX + 8), f.maxX - size.width - 8)
-        o.y = min(max(o.y, f.minY + 8), f.maxY - size.height - 8)
-        panel.setFrame(NSRect(origin: o, size: size), display: true)
+        o.x = min(max(o.x, f.minX + 8), max(f.minX + 8, f.maxX - size.width - 8))
+        o.y = min(max(o.y, f.minY + 8), max(f.minY + 8, f.maxY - size.height - 8))
+        setFrame(NSRect(origin: o, size: size))
         panel.alphaValue = 1
         panel.orderFrontRegardless()
         panel.level = .screenSaver
@@ -58,10 +121,11 @@ final class OverlayPanel<Content: View> {
     func relayout() {
         guard panel.isVisible else { return }
         let size = host.fittingSize
+        guard size.width > 1, size != panel.frame.size else { return }
         var frame = panel.frame
         frame.origin.y += frame.height - size.height
         frame.size = size
-        panel.setFrame(frame, display: true)
+        setFrame(frame)
     }
 
     func hide(animated: Bool = false) {
@@ -79,6 +143,7 @@ final class OverlayPanel<Content: View> {
 private let surface = Color(white: 0.11).opacity(0.94)
 private let stroke = Color.white.opacity(0.09)
 private let blue = Color(red: 0.04, green: 0.52, blue: 1.0)
+private let purple = Color(red: 0.49, green: 0.36, blue: 1.0)
 private let yellow = Color(red: 1.0, green: 0.84, blue: 0.04)
 
 // MARK: Menu rapide
@@ -140,15 +205,21 @@ struct PresetBrowserView: View {
     let hover: HoverMap
     private let visible = 9
 
+    /// « Dossier · Nom » → (dossier, nom). Le nom passe en premier : c'est lui qu'on cherche.
+    private func split(_ full: String) -> (folder: String, name: String) {
+        guard let r = full.range(of: " · ") else { return ("", full) }
+        return (String(full[..<r.lowerBound]), String(full[r.upperBound...]))
+    }
+
     var body: some View {
         Group {
             if let p = engine.presets {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text("Préréglages").font(.system(size: 12, weight: .semibold))
+                        Text(p.onlyFavorites ? "Préréglages favoris" : "Préréglages").font(.system(size: 12, weight: .semibold))
                         Spacer()
                         if !p.loading {
-                            Text("\(p.highlight) / \(p.names.count)").font(.system(size: 11, design: .monospaced)).opacity(0.7)
+                            Text("\(p.highlight) / \(p.count)").font(.system(size: 11, design: .monospaced)).opacity(0.7)
                         }
                     }
                     .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 8)
@@ -159,23 +230,96 @@ struct PresetBrowserView: View {
                         let rows = p.rows
                         let first = max(0, min(p.highlight - visible / 2, max(0, rows.count - visible)))
                         ForEach(first..<min(rows.count, first + visible), id: \.self) { i in
-                            Text(rows[i]).font(.system(size: 13)).lineLimit(1)
-                                .padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 30)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(i == p.highlight ? blue : Color.clear))
-                                .foregroundStyle(i == p.highlight ? Color.white : Color(white: 0.84))
-                                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("presets")) }) { hover.rows[i] = $0 }
-                                .onDisappear { hover.rows[i] = nil }
+                            let on = i == p.highlight
+                            let parts = i == 0 ? (folder: "", name: rows[0]) : split(rows[i])
+                            HStack(spacing: 8) {
+                                if i > 0 {
+                                    Image(systemName: p.favorites.contains(rows[i]) ? "star.fill" : "star")
+                                        .font(.system(size: 10)).foregroundStyle(p.favorites.contains(rows[i]) ? yellow : Color(white: 0.4))
+                                }
+                                Text(parts.name).font(.system(size: 13, weight: on ? .semibold : .regular)).lineLimit(1)
+                                Spacer(minLength: 8)
+                                if !parts.folder.isEmpty {
+                                    Text(parts.folder).font(.system(size: 10.5)).lineLimit(1)
+                                        .frame(maxWidth: 130, alignment: .trailing)
+                                        .foregroundStyle(on ? Color.white.opacity(0.75) : Color(white: 0.5))
+                                }
+                            }
+                            .padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 30)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(on ? blue : Color.clear))
+                            .foregroundStyle(on ? Color.white : Color(white: 0.84))
+                            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("presets")) }) { hover.rows[i] = $0 }
+                            .onDisappear { hover.rows[i] = nil }
                         }
                     }
-                    Text("Molette ou souris : parcourir · \(p.applyKey?.label ?? "(aucune touche)") : appliquer · \(p.opener?.label ?? "touche") ou ESC : fermer")
+                    Text("Molette ou souris : parcourir · \(p.applyKey?.label ?? "(aucune touche)") : appliquer · DIS : favori · \(p.opener?.label ?? "touche") ou ESC : fermer")
                         .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
+                }
+                .padding(8)
+                .frame(width: 440)
+                .background(RoundedRectangle(cornerRadius: 14).fill(surface))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(stroke))
+                .coordinateSpace(name: "presets")
+            } else {
+                Color.clear.frame(width: 1, height: 1)
+            }
+        }
+        .foregroundStyle(Color.white)
+        .environment(\.colorScheme, .dark)
+        .fixedSize()
+    }
+}
+
+// MARK: Mode composition
+
+struct ComposeView: View {
+    let engine: Engine
+
+    private func value(_ i: Int) -> String {
+        let f = engine.composeFrame
+        switch i {
+        case 0: return String(format: "%+.1f°", f.angle)
+        case 1: return String(format: "%.0f %%", (f.t + f.b) / 2 * 100)
+        case 2: return String(format: "%.0f %%", (f.l + f.r) / 2 * 100)
+        case 3: return String(format: "%.0f %%", min(f.r - f.l, f.b - f.t) * 100)
+        default: return ""
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let c = engine.compose {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text("Mode composition").font(.system(size: 12, weight: .semibold))
+                        Spacer()
+                        Text("Cadrage").font(.system(size: 11)).foregroundStyle(Color(white: 0.55))
+                    }
+                    .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 8)
+                    ForEach(Array(Engine.Compose.rows.enumerated()), id: \.offset) { i, name in
+                        let on = i == c.selected
+                        HStack(spacing: 8) {
+                            Text("CAM \(i + 1)").font(.system(size: 9.5, design: .monospaced)).opacity(0.55).frame(width: 40, alignment: .leading)
+                            Text(name).font(.system(size: 13, weight: on ? .semibold : .regular)).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(value(i)).font(.system(size: 12, design: .rounded)).monospacedDigit()
+                                .foregroundStyle(on ? Color.white : Color(white: 0.6))
+                        }
+                        .padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 30)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(on ? purple : Color.clear))
+                        .foregroundStyle(on ? Color.white : Color(white: 0.84))
+                    }
+                    Text("CAM 1 à 7 : choisir · molette : régler · ROLL tenu : précis · ESC : annuler · touche d'ouverture : valider")
+                        .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
                 }
                 .padding(8)
                 .frame(width: 360)
                 .background(RoundedRectangle(cornerRadius: 14).fill(surface))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(stroke))
-                .coordinateSpace(name: "presets")
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(purple.opacity(0.9), lineWidth: 1.5))
             } else {
                 Color.clear.frame(width: 1, height: 1)
             }

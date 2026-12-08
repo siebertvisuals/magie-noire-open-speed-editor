@@ -341,7 +341,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.wheel(-2)
     #expect(o.sent.last == .presetPreview(1))
     tap(e, .smoothCut, at: 1)           // appliquer = garder l'aperçu
-    #expect(o.sent.last == .presetCommit)
+    #expect(o.sent.last == .presetCommit(1))
 
     tap(e, .dissolve, at: 2)
     e.receive(.presets(["Vif"]))
@@ -443,7 +443,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
 
 @Test func curveEditorMovesSelectsAddsAndCancels() {
     let (e, o) = lightroom()
-    tap(e, .transitionDuration, at: 0)
+    e.openCurve(opener: .transitionDuration)
     #expect(e.curve?.loading == true)
     #expect(o.sent == [.curveGet("rgb")])
     e.receive(.curve("rgb", [CurvePoint(0, 0), CurvePoint(255, 255)]))
@@ -471,7 +471,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
 
 @Test func curveKeysDoNotRateWhileOpenAndEndpointsStay() {
     let (e, o) = lightroom()
-    tap(e, .transitionDuration, at: 0)
+    e.openCurve(opener: .transitionDuration)
     e.receive(.curve("rgb", [CurvePoint(0, 0), CurvePoint(255, 255)]))
     o.sent.removeAll()
     tap(e, .cam5, at: 1)             // pas de note pendant la courbe
@@ -860,4 +860,72 @@ private func developEngine() -> (Engine, Out) {
     let e = Engine(config: .defaults)
     e.setRunningApps(["com.apple.Safari"])
     #expect(!e.asleep)
+}
+
+// MARK: Favoris, composition, calibrage
+
+@Test func favoritesCanBeToggledAndBrowsedAlone() {
+    var c = Config.defaults.applying(.sortAndEdit)
+    c.presetPreview = true
+    let e = Engine(config: c)
+    let o = Out()
+    e.send = { o.sent.append($0) }
+    e.toast = { o.toasts.append($0) }
+    var saved: [String] = []
+    e.onFavoritesChange = { saved = $0 }
+    e.frontAppChanged(Config.lightroomBundleID)
+    e.panel.connectionChanged(true)
+    e.panel.receive(.module("develop"))
+
+    e.openPresets(opener: .markIn)
+    e.receive(.presets(["A · Vif", "A · Doux", "B · Noir"]))
+    e.wheel(4)                                  // 2e préréglage
+    tap(e, .dissolve, at: 0)                     // DIS : favori
+    #expect(saved == ["A · Doux"])
+    e.closePresets(keep: false)
+
+    e.openPresets(opener: .markIn, onlyFavorites: true)
+    e.receive(.presets(["A · Vif", "A · Doux", "B · Noir"]))
+    #expect(e.presets?.rows == ["Réglages actuels", "A · Doux"])
+    o.sent.removeAll()
+    e.wheel(2)
+    #expect(o.sent == [.presetPreview(2)])      // numéro dans la liste de Lightroom, pas dans les favoris
+}
+
+@Test func composeModeMovesTheCropFrame() {
+    let e = Engine(config: Config.defaults.applying(.sortAndEdit))
+    let o = Out()
+    e.send = { o.sent.append($0) }
+    e.toast = { o.toasts.append($0) }
+    e.frontAppChanged(Config.lightroomBundleID)
+    e.panel.connectionChanged(true)
+    e.panel.receive(.module("develop"))
+    for (id, v) in [("CropLeft", 0.1), ("CropRight", 0.9), ("CropTop", 0.1), ("CropBottom", 0.9), ("CropAngle", 0.0)] {
+        e.panel.receive(.value(id, v))
+    }
+    e.openCompose(opener: .cam8)
+    #expect(e.compose != nil)
+    #expect(o.sent.contains(.action("tool crop")))
+
+    // Zoom : la molette vers la droite resserre le cadre autour de son centre.
+    tap(e, .cam4, at: 0)
+    e.wheel(5)
+    let f = e.composeFrame
+    #expect(f.r - f.l < 0.8 && abs((f.l + f.r) / 2 - 0.5) < 0.001)
+
+    // Déplacement : le cadre glisse sans sortir de la photo.
+    tap(e, .cam3, at: 1)
+    e.wheel(500)
+    #expect(e.composeFrame.r <= 1.0 + 1e-9)
+
+    // ESC : le cadre d'origine revient.
+    tap(e, .escape, at: 2)
+    #expect(e.compose == nil)
+    #expect(o.sent.contains(.set("CropLeft", 0.1)))
+}
+
+@Test func calibrationGroupAndNewActionsExist() {
+    #expect(Catalog.develop.contains { $0.label == "Calibrage" && $0.params.count == 7 })
+    #expect(ActionSpec("compose")?.action == .compose)
+    #expect(ActionSpec("presets:fav")?.action == .presetsFavorites)
 }

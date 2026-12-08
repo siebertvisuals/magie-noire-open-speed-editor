@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var presetPanel: OverlayPanel<PresetBrowserView>!
     var curvePanel: OverlayPanel<CurveView>!
     var gradePanel: OverlayPanel<GradeView>!
+    var composePanel: OverlayPanel<ComposeView>!
     var hudPanel: OverlayPanel<LayerHUDView>!
     var entryController: ValueEntryController!
     var ledsShown: LEDs?
@@ -68,13 +69,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         .appendingPathComponent("Library/Application Support/SpeedToolbox/config.json")
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        panel = OverlayPanel(PanelView(c: engine.panel, hover: hoverMap, hints: { [unowned self] in self.engine.comboHints(forGroup: $0) }))
-        menuPanel = OverlayPanel(QuickMenuView(engine: engine))
+        panel = OverlayPanel(PanelView(c: engine.panel, hover: hoverMap, hints: { [unowned self] in self.engine.comboHints(forGroup: $0) }), id: "params")
+        menuPanel = OverlayPanel(QuickMenuView(engine: engine), id: "menu")
         keyMapPanel = OverlayPanel(KeyMapView(engine: engine))
-        presetPanel = OverlayPanel(PresetBrowserView(engine: engine, hover: presetHover))
-        curvePanel = OverlayPanel(CurveView(engine: engine))
-        gradePanel = OverlayPanel(GradeView(engine: engine, hover: gradeHover))
+        presetPanel = OverlayPanel(PresetBrowserView(engine: engine, hover: presetHover), id: "presets")
+        curvePanel = OverlayPanel(CurveView(engine: engine), id: "curve")
+        gradePanel = OverlayPanel(GradeView(engine: engine, hover: gradeHover), id: "grade")
         gradePanel.interactive = true
+        composePanel = OverlayPanel(ComposeView(engine: engine), id: "compose")
         toastPanel = OverlayPanel(ToastView(model: toastModel))
         hudPanel = OverlayPanel(LayerHUDView(engine: engine))
         entryController = ValueEntryController(engine: engine)
@@ -103,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
         }
+        engine.onFavoritesChange = { [weak self] _ in self?.saveFavorites() }
         engine.toast = { [weak self] t in self?.showToast(t) }
         engine.onPanelActivity = { [weak self] in self?.panelActivity() }
         engine.onOverlayChange = { [weak self] in self?.overlaysChanged() }
@@ -214,8 +217,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         configProblems = config.problems()
         for p in configProblems { log("Configuration : \(p)") }
         engine.apply(config)
+        PanelScale.shared.k = CGFloat(min(max(config.panelScale, 0.5), 1.2))
+        overlayPlacementMode = config.panelPlacement
         if transportOn || pausedForResolve || engine.asleep { updateDevicePower() }
         refreshMenu()
+    }
+
+    func saveFavorites() {
+        do { try engine.config.save(to: Self.configURL) } catch { log("Favoris non enregistrés : \(error)") }
     }
 
     @objc func reloadConfig() {
@@ -432,7 +441,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if gradePanel.isShown, engine.grade != nil {
             let gf = gradePanel.panel.frame
             if gf.contains(m) {
-                let p = CGPoint(x: m.x - gf.minX, y: gf.maxY - m.y)
+                let p = CGPoint(x: (m.x - gf.minX) / PanelScale.shared.k, y: (gf.maxY - m.y) / PanelScale.shared.k)
                 if !engine.gradeDragging, let i = gradeHover.rows.first(where: { $0.value.contains(p) })?.key { engine.selectWheel(i) }
             }
             return
@@ -440,14 +449,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if presetPanel.isShown, engine.presets != nil {
             let pf = presetPanel.panel.frame
             if pf.contains(m) {
-                let p = CGPoint(x: m.x - pf.minX, y: pf.maxY - m.y)
+                let p = CGPoint(x: (m.x - pf.minX) / PanelScale.shared.k, y: (pf.maxY - m.y) / PanelScale.shared.k)
                 if let row = presetHover.rows.first(where: { $0.value.contains(p) })?.key { engine.hoverPreset(row) }
             }
             return
         }
         let f = panel.panel.frame
         guard panel.isShown, engine.panel.inDevelop, !engine.panel.isChoosing, f.contains(m) else { return }
-        let p = CGPoint(x: m.x - f.minX, y: f.maxY - m.y)
+        let p = CGPoint(x: (m.x - f.minX) / PanelScale.shared.k, y: (f.maxY - m.y) / PanelScale.shared.k)
         let c = engine.panel
         let t = hoverMap.target(at: p, in: c)
         if let t {
@@ -494,6 +503,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 if gradePanel.isShown { gradePanel.relayout() } else { gradePanel.show(.nearMouse) }
             } else {
                 gradePanel.hide()
+            }
+            if engine.compose != nil {
+                if composePanel.isShown { composePanel.relayout() } else { composePanel.show(.nearMouse) }
+            } else {
+                composePanel.hide()
             }
             if engine.keyMapVisible {
                 if !keyMapPanel.isShown { keyMapPanel.show(.center) }

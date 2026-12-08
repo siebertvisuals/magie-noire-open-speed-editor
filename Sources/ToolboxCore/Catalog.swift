@@ -199,6 +199,16 @@ public enum Catalog {
         ParamGroup("Recadrage", key: .transition, [
             Param("CropAngle", "Angle", -45, 45, step: 0.1, decimals: 1),
         ]),
+        // Calibrage de l'appareil : teinte des ombres, puis teinte et saturation des trois primaires.
+        ParamGroup("Calibrage", key: .transitionDuration, [
+            Param("ShadowTint", "Ombres : teinte", -100, 100, step: 1),
+            Param("RedHue", "Rouge : teinte", -100, 100, step: 1),
+            Param("RedSaturation", "Rouge : saturation", -100, 100, step: 1),
+            Param("GreenHue", "Vert : teinte", -100, 100, step: 1),
+            Param("GreenSaturation", "Vert : saturation", -100, 100, step: 1),
+            Param("BlueHue", "Bleu : teinte", -100, 100, step: 1),
+            Param("BlueSaturation", "Bleu : saturation", -100, 100, step: 1),
+        ]),
         ParamGroup("Teinte", key: .rippleDelete, hslParams("Hue", "Teinte")),
         ParamGroup("Saturation", key: .audioLevel, hslParams("Saturation", "Saturation")),
         ParamGroup("Luminance", key: .audioOnly, hslParams("Luminance", "Luminance")),

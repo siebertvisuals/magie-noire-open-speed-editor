@@ -24,7 +24,29 @@ public final class Engine {
         public let applyKey: Key?
         /// Aperçu en direct : la molette applique chaque préréglage (annulable).
         public let preview: Bool
-        public var rows: [String] { ["Réglages actuels"] + names }
+        /// Favoris (« dossier · nom »), et seulement eux dans la liste si `onlyFavorites`.
+        public var favorites: Set<String> = []
+        public var onlyFavorites = false
+        /// Numéros (dans la liste de Lightroom) des préréglages affichés.
+        public var shown: [Int] { onlyFavorites ? names.indices.filter { favorites.contains(names[$0]) } : Array(names.indices) }
+        public var count: Int { shown.count }
+        public var rows: [String] { ["Réglages actuels"] + shown.map { names[$0] } }
+        /// Numéro à envoyer au plugin pour une ligne : 0 = réglages d'origine, n = n-ième de la liste de Lightroom.
+        public func listIndex(_ row: Int) -> Int { row <= 0 || row > shown.count ? 0 : shown[row - 1] + 1 }
+        /// Nom du préréglage en surbrillance (nil pour « Réglages actuels »).
+        public var highlightedName: String? { highlight > 0 && highlight <= shown.count ? names[shown[highlight - 1]] : nil }
+    }
+
+    /// Mode composition : la molette règle le cadre (angle, déplacement, zoom) ; les touches CAM
+    /// choisissent la ligne, et trois lignes sont des actions (cadre d'origine, photo précédente, suivante).
+    public struct Compose: Equatable, Sendable {
+        public static let rows = ["Angle", "Déplacement vertical", "Déplacement horizontal", "Zoom et recadrage",
+                                  "Réinitialiser le cadre", "Photo précédente", "Photo suivante"]
+        public static let ids = ["CropAngle", "CropLeft", "CropRight", "CropTop", "CropBottom"]
+        public var selected = 0
+        public let opener: Key?
+        /// Cadre d'origine, pour ESC.
+        public var originals: [String: Double] = [:]
     }
 
     /// Courbe des tonalités en cours d'édition : la molette déplace le point choisi.
@@ -94,6 +116,7 @@ public final class Engine {
     public private(set) var presets: PresetBrowser?
     public private(set) var curve: CurveEditor?
     public private(set) var grade: GradeEditor?
+    public private(set) var compose: Compose?
     @ObservationIgnored private var gradePending: [String: Double] = [:]
     @ObservationIgnored private var curveDirty = false
     @ObservationIgnored private var curveLastSend: TimeInterval = 0
@@ -255,6 +278,7 @@ public final class Engine {
         if presets != nil { closePresets(keep: false) }
         if curve != nil { closeCurve(keep: true) }
         if grade != nil { closeGrade(keep: true) }
+        if compose != nil { closeCompose(keep: true) }
         keyMapVisible = false
     }
 
@@ -275,10 +299,16 @@ public final class Engine {
 
         if curve != nil, curveKey(key) { consumed.insert(key); return }
         if grade != nil, gradeKey(key) { consumed.insert(key); return }
+        if compose != nil, composeKey(key) { consumed.insert(key); return }
 
         if let p = presets {
             if profile.binding(key)?.press?.action == .presetApply {
                 closePresets(keep: true)
+                consumed.insert(key)
+                return
+            }
+            if key == .dissolve, key != p.opener {   // DIS : ajoute ou retire des favoris le préréglage en surbrillance
+                toggleFavorite()
                 consumed.insert(key)
                 return
             }
@@ -347,10 +377,10 @@ public final class Engine {
     /// Survol à la souris d'une ligne du parcours des préréglages : elle passe en surbrillance
     /// (et s'applique en aperçu si l'aperçu en direct est activé).
     public func hoverPreset(_ row: Int) {
-        guard var p = presets, !p.loading, row >= 0, row <= p.names.count, row != p.highlight else { return }
+        guard var p = presets, !p.loading, row >= 0, row <= p.count, row != p.highlight else { return }
         p.highlight = row
         presets = p
-        if p.preview { send(.presetPreview(row)) }
+        if p.preview { send(.presetPreview(p.listIndex(row))) }
         onOverlayChange()
     }
 
@@ -358,16 +388,17 @@ public final class Engine {
         guard steps != 0, !suspended, !asleep, !keyMapVisible else { return }
         if curve != nil { curveWheel(steps); return }
         if grade != nil { gradeWheel(steps); return }
+        if compose != nil { composeWheel(steps); return }
         if var p = presets {
             guard !p.loading else { return }
             presetAccumulator += steps
             let rows = presetAccumulator / stepsPerPresetRow
             presetAccumulator -= rows * stepsPerPresetRow
-            let next = Swift.max(0, Swift.min(p.names.count, p.highlight + rows))
+            let next = Swift.max(0, Swift.min(p.count, p.highlight + rows))
             if next != p.highlight {
                 p.highlight = next
                 presets = p
-                if p.preview { send(.presetPreview(next)) }
+                if p.preview { send(.presetPreview(p.listIndex(next))) }
                 onOverlayChange()
             }
             return
@@ -490,6 +521,10 @@ public final class Engine {
             openMenu(id, opener: key)
         case .presets:
             openPresets(opener: key)
+        case .presetsFavorites:
+            openPresets(opener: key, onlyFavorites: true)
+        case .compose:
+            openCompose(opener: key)
         case .value:
             openValueEntry()
         case .hslLayout:
@@ -578,12 +613,17 @@ public final class Engine {
 
     // MARK: Préréglages
 
-    public func openPresets(opener: Key?) {
+    public func openPresets(opener: Key?, onlyFavorites: Bool = false) {
         guard profile.panel, panel.inDevelop, panel.connected else { toast("Préréglages : passez en Développement"); return }
+        if onlyFavorites && config.favoritePresets.isEmpty {
+            toast("Aucun favori : ouvrez les préréglages et appuyez sur DIS pour en ajouter"); return
+        }
         presetAccumulator = 0
         let applyKey = Key.allCases.first { profile.binding($0)?.press?.action == .presetApply }
         presets = PresetBrowser(names: [], highlight: 0, loading: true, opener: opener,
                                 applyKey: applyKey, preview: config.presetPreview)
+        presets?.favorites = Set(config.favoritePresets)
+        presets?.onlyFavorites = onlyFavorites
         send(.presetsList)
         onOverlayChange()
     }
@@ -593,14 +633,33 @@ public final class Engine {
     public func closePresets(keep: Bool) {
         guard let p = presets else { return }
         presets = nil
-        if keep && p.highlight > 0 {
-            send(p.preview ? .presetCommit : .presetApply(p.highlight))
-            toast("Préréglage : \(p.names[p.highlight - 1])")
+        if keep, let name = p.highlightedName {
+            send(p.preview ? .presetCommit(p.listIndex(p.highlight)) : .presetApply(p.listIndex(p.highlight)))
+            toast("Préréglage : \(name.components(separatedBy: " · ").last ?? name)")
         } else if p.preview {
             send(.presetCancel)   // rétablit les réglages d'origine
         }
         onOverlayChange()
     }
+
+    /// Ajoute ou retire des favoris le préréglage en surbrillance (DIS pendant le parcours).
+    public func toggleFavorite() {
+        guard var p = presets, let name = p.highlightedName else { toast("Choisissez un préréglage"); return }
+        if let i = config.favoritePresets.firstIndex(of: name) {
+            config.favoritePresets.remove(at: i)
+            p.favorites.remove(name)
+            toast("Retiré des favoris")
+        } else {
+            config.favoritePresets.append(name)
+            p.favorites.insert(name)
+            toast("Ajouté aux favoris")
+        }
+        p.highlight = Swift.min(p.highlight, p.count)
+        presets = p
+        onFavoritesChange(config.favoritePresets)
+        onOverlayChange()
+    }
+    @ObservationIgnored public var onFavoritesChange: ([String]) -> Void = { _ in }
 
     /// Messages du plugin : le panneau d'abord, puis ce qui concerne le moteur.
     public func receive(_ message: PluginMessage) {
@@ -855,6 +914,93 @@ public final class Engine {
         case .navigate: (w.lum, 1)
         }
         gradePending[id, default: 0] += Double(steps) * step * fine
+    }
+
+    // MARK: Mode composition
+
+    public func openCompose(opener: Key?) {
+        guard profile.panel, panel.inDevelop, panel.connected else { toast("Composition : passez en Développement"); return }
+        if compose != nil { closeCompose(keep: true); return }
+        var c = Compose(opener: opener)
+        send(.action("tool crop"))
+        for id in Compose.ids {
+            if let v = panel.values[id] { c.originals[id] = v }
+            send(.get(id))
+        }
+        compose = c
+        onOverlayChange()
+    }
+
+    public func closeCompose(keep: Bool) {
+        guard let c = compose else { return }
+        if !keep { for (id, v) in c.originals { panel.preview(id, v); send(.set(id, v)) } }
+        compose = nil
+        send(.action("tool loupe"))
+        onOverlayChange()
+    }
+
+    public func selectComposeRow(_ i: Int) {
+        guard var c = compose, Compose.rows.indices.contains(i) else { return }
+        switch i {
+        case 4:
+            for (id, v) in [("CropLeft", 0.0), ("CropRight", 1), ("CropTop", 0), ("CropBottom", 1), ("CropAngle", 0)] {
+                panel.preview(id, v); send(.set(id, v))
+            }
+            toast("Cadre réinitialisé")
+        case 5: send(.action("previous")); c.originals = [:]
+        case 6: send(.action("next")); c.originals = [:]
+        default: c.selected = i
+        }
+        if i >= 5 { for id in Compose.ids { send(.get(id)) } }
+        compose = c
+        onOverlayChange()
+    }
+
+    private func composeKey(_ key: Key) -> Bool {
+        guard let c = compose else { return false }
+        if key == c.opener || profile.binding(key)?.press?.action == .compose {
+            closeCompose(keep: true); toast("Cadre validé"); return true
+        }
+        if profile.binding(key)?.press?.action == .escape {
+            closeCompose(keep: false); toast("Cadre annulé"); return true
+        }
+        let rows: [Key] = [.cam1, .cam2, .cam3, .cam4, .cam5, .cam6, .cam7]
+        if let i = rows.firstIndex(of: key) { selectComposeRow(i); return true }
+        return false
+    }
+
+    /// Cadre actuel (valeurs normalisées, 0…1), avec des repères si Lightroom n'a pas encore répondu.
+    public var composeFrame: (l: Double, r: Double, t: Double, b: Double, angle: Double) {
+        let v = panel.values
+        return (v["CropLeft"] ?? 0, v["CropRight"] ?? 1, v["CropTop"] ?? 0, v["CropBottom"] ?? 1, v["CropAngle"] ?? 0)
+    }
+
+    private func composeWheel(_ steps: Int) {
+        guard let c = compose else { return }
+        let f = composeFrame
+        let fine = panel.fine ? 0.25 : 1.0
+        let n = Double(steps) * fine
+        func put(_ id: String, _ v: Double) { panel.preview(id, v); send(.set(id, v)) }
+        switch c.selected {
+        case 0:
+            put("CropAngle", Swift.max(-45, Swift.min(45, ((f.angle + n * 0.2) * 10).rounded() / 10)))
+        case 1:
+            let d = Swift.max(-f.t, Swift.min(1 - f.b, n * 0.004))
+            put("CropTop", f.t + d); put("CropBottom", f.b + d)
+        case 2:
+            let d = Swift.max(-f.l, Swift.min(1 - f.r, n * 0.004))
+            put("CropLeft", f.l + d); put("CropRight", f.r + d)
+        case 3:
+            // Molette vers la droite : on resserre le cadre autour de son centre, sans changer son ratio.
+            let w = f.r - f.l, h = f.b - f.t
+            let k = Swift.max(0.05 / Swift.min(w, h), Swift.min(1 / Swift.max(w, h), 1 - n * 0.01))
+            let cx = (f.l + f.r) / 2, cy = (f.t + f.b) / 2
+            let nw = w * k, nh = h * k
+            let l = Swift.max(0, Swift.min(1 - nw, cx - nw / 2)), t = Swift.max(0, Swift.min(1 - nh, cy - nh / 2))
+            put("CropLeft", l); put("CropRight", l + nw); put("CropTop", t); put("CropBottom", t + nh)
+        default: break
+        }
+        onOverlayChange()
     }
 
     // MARK: Macros

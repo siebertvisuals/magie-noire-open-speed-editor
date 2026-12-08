@@ -59,6 +59,8 @@ public struct Shortcut: Equatable, Sendable {
 ///     open:https://…       ouvrir une app, un fichier ou une URL
 ///     profile:next         profil suivant pour cette app
 ///     presets              parcourir les préréglages Lightroom (la molette choisit, rien n'est appliqué)
+///     presets:fav          parcourir seulement les préréglages favoris (DIS les ajoute ou les retire pendant le parcours)
+///     compose              Mode composition : angle, déplacement, zoom du cadre ; CAM 1 à 7 choisissent la ligne
 ///     preset:apply         pendant le parcours : appliquer le préréglage en surbrillance
 ///     curve                Courbe des tonalités : points à la molette (voir CurveEditor)
 ///     grade                Roues d'étalonnage : teinte, saturation, luminance par roue
@@ -71,7 +73,7 @@ public enum Action: Equatable, Sendable {
     case shortcut(Shortcut)
     case reset, origin, escape
     case group(String)
-    case fine, keyMap, panel, nextProfile, presets, presetApply, curve, grade, autoAdvance, value, hslLayout, none
+    case fine, keyMap, panel, nextProfile, presets, presetApply, curve, grade, autoAdvance, value, hslLayout, presetsFavorites, compose, none
     case wheel(WheelRole)
     case wheelWhileHeld(WheelRole)
     case menu(String)
@@ -106,6 +108,8 @@ public enum Action: Equatable, Sendable {
             case "profile:next": self = .nextProfile
             case "presets": self = .presets
             case "preset:apply": self = .presetApply
+            case "presets:fav": self = .presetsFavorites
+            case "compose": self = .compose
             case "curve": self = .curve
             case "grade": self = .grade
             case "advance": self = .autoAdvance
@@ -140,6 +144,8 @@ public enum Action: Equatable, Sendable {
         case .nextProfile: "Profil suivant"
         case .presets: "Préréglages"
         case .presetApply: "Appliquer le préréglage"
+        case .presetsFavorites: "Préréglages favoris"
+        case .compose: "Mode composition"
         case .curve: "Courbe des tonalités"
         case .grade: "Roues d'étalonnage"
         case .autoAdvance: "Avance auto après note"
@@ -222,6 +228,8 @@ public struct ActionSpec: Equatable, Sendable, Codable {
         case .nextProfile: "profile:next"
         case .presets: "presets"
         case .presetApply: "preset:apply"
+        case .presetsFavorites: "presets:fav"
+        case .compose: "compose"
         case .curve: "curve"
         case .grade: "grade"
         case .autoAdvance: "advance"

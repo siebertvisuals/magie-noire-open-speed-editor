@@ -18,7 +18,7 @@
 --   curve-set <canal> x,y;…  applique la courbe (applyDevelopSettings)
 --   preset-preview <n>       aperçu du préréglage n (0 = origine)
 --   preset-apply <n>         applique le préréglage n (sans aperçu)
---   preset-commit / preset-cancel
+--   preset-commit <n>        valide l'aperçu (appliqué aussi aux autres photos sélectionnées) / preset-cancel
 -- Messages envoyés spontanément :
 --   module <nom>             au changement de module (library, develop…)
 --   tool <nom>               outil de développement actif (loupe, crop, masking… ; none hors Développement)
@@ -295,6 +295,7 @@ end
 local presetList = {}
 local originalSettings = nil
 local previewPhoto = nil
+local targetPhotos = {} -- photos sélectionnées à l'ouverture : le préréglage validé s'applique à toutes
 local wantedPreview = nil -- numéro voulu (0 = origine) ; le dernier demandé gagne
 local previewWorker = false
 
@@ -325,6 +326,7 @@ local function beginPresets()
     if not inDevelop() then return end
     local catalog = LrApplication.activeCatalog()
     previewPhoto = catalog:getTargetPhoto()
+    targetPhotos = catalog:getTargetPhotos() or {}
     if not previewPhoto then send('error no-photo') return end
     originalSettings = previewPhoto:getDevelopSettings()
     presetList = {}
@@ -346,23 +348,34 @@ local function previewPreset(n)
   runPreviewWorker()
 end
 
-local function applyPreset(n)
+local function applyToPhotos(n, onlyOthers)
   if not n or not presetList[n] then send('error bad-preset ' .. tostring(n)) return end
   LrTasks.startAsyncTask(function()
     local photo = previewPhoto
     if not photo then send('error no-photo') return end
     local ok, err = LrTasks.pcall(function()
       LrApplication.activeCatalog():withWriteAccessDo('Speed Toolbox : préréglage', function()
-        photo:applyDevelopPreset(presetList[n].preset)
+        if not onlyOthers then photo:applyDevelopPreset(presetList[n].preset) end
+        for _, other in ipairs(targetPhotos) do
+          if other ~= photo then other:applyDevelopPreset(presetList[n].preset) end
+        end
       end)
     end)
     if not ok then Trace.write('préréglage impossible : ' .. tostring(err)) send('error preset ' .. tostring(err)) end
   end)
 end
 
-local function endPresets(keep)
+local function applyPreset(n) applyToPhotos(n, false) end
+
+local function endPresets(keep, n)
   if not keep then wantedPreview = 0 runPreviewWorker() end
-  -- Valider : le dernier aperçu demandé finit de s'appliquer, puis on garde.
+  -- Valider : le dernier aperçu demandé finit de s'appliquer, puis on l'étend aux autres photos choisies.
+  if keep and n and n > 0 and #targetPhotos > 1 then
+    LrTasks.startAsyncTask(function()
+      while previewWorker or wantedPreview ~= nil do LrTasks.sleep(0.05) end
+      applyToPhotos(n, true)
+    end)
+  end
 end
 
 local function handle(line)
@@ -432,7 +445,7 @@ local function handle(line)
   elseif cmd == 'preset-apply' then
     applyPreset(tonumber(a))
   elseif cmd == 'preset-commit' then
-    endPresets(true)
+    endPresets(true, tonumber(a))
   elseif cmd == 'preset-cancel' then
     endPresets(false)
   else

@@ -76,6 +76,11 @@ public struct Config: Codable, Equatable, Sendable {
     public var pauseWhenResolveRuns: Bool
     /// Préréglages : applique chaque préréglage en direct pendant le parcours (annulable).
     public var presetPreview: Bool
+    /// Préréglages favoris (« dossier · nom »), dans l'ordre où Lightroom les liste.
+    public var favoritePresets: [String] = []
+    /// Taille des panneaux flottants (1 = taille d'origine) et leur placement : « anchored » (à gauche, déplaçables, position mémorisée) ou « mouse » (près de la souris).
+    public var panelScale: Double = 0.8
+    public var panelPlacement: String = "anchored"
     /// Le Panneau flottant suit l'outil Lightroom (Masques, Recadrage).
     public var autoToolPanels: Bool
     /// Après une note, un drapeau ou un rejet, passe tout de suite à la photo suivante.
@@ -103,7 +108,7 @@ public struct Config: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, presetPreview, autoToolPanels, autoAdvance, hslLayout, sleepWhenIdle, hudMode, macros, profiles, panels
+        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, presetPreview, favoritePresets, panelScale, panelPlacement, autoToolPanels, autoAdvance, hslLayout, sleepWhenIdle, hudMode, macros, profiles, panels
     }
 
     /// Les anciennes configurations n'ont pas de « macros » : on tolère.
@@ -114,6 +119,9 @@ public struct Config: Codable, Equatable, Sendable {
         hideDelay = try c.decode(TimeInterval.self, forKey: .hideDelay)
         pauseWhenResolveRuns = try c.decode(Bool.self, forKey: .pauseWhenResolveRuns)
         presetPreview = try c.decodeIfPresent(Bool.self, forKey: .presetPreview) ?? false
+        favoritePresets = try c.decodeIfPresent([String].self, forKey: .favoritePresets) ?? []
+        panelScale = try c.decodeIfPresent(Double.self, forKey: .panelScale) ?? 0.8
+        panelPlacement = try c.decodeIfPresent(String.self, forKey: .panelPlacement) ?? "anchored"
         autoToolPanels = try c.decodeIfPresent(Bool.self, forKey: .autoToolPanels) ?? true
         autoAdvance = try c.decodeIfPresent(Bool.self, forKey: .autoAdvance) ?? false
         hslLayout = try c.decodeIfPresent(String.self, forKey: .hslLayout) ?? "kind"
@@ -230,7 +238,7 @@ public extension Config {
                 "SHTL": b("wheel:adjust"),
                 "JOG": b("wheel:navigate"),
                 "SCRL": b("wheel:scroll"),
-                "TRANS DUR": b("curve"),
+                "TRANS DUR": b("group:Calibrage"),
                 "LIVE O/WR": b("wheelhold:navigate"),
                 "SNAP": b("group:Étalonnage"),
                 "SPLIT": b("group:Courbe"),
@@ -249,6 +257,7 @@ public extension Config {
                 Combo(held: "SYNC BIN", key: "CAM 5", action: ActionSpec("lr:label purple")!),
                 Combo(held: "SYNC BIN", key: "CAM 6", action: ActionSpec("lr:label none")!),
                 Combo(held: "SNAP", key: "CAM 1", action: ActionSpec("grade | Roues d'étalonnage")!),
+                Combo(held: "SNAP", key: "CAM 2", action: ActionSpec("curve | Courbe des tonalités")!),
                 Combo(held: "TRANS", key: "CAM 1", action: ActionSpec("lr:rotate left | Pivoter à gauche")!),
                 Combo(held: "TRANS", key: "CAM 2", action: ActionSpec("lr:rotate right | Pivoter à droite")!),
                 Combo(held: "TRANS", key: "CAM 3", action: ActionSpec("macro:crop-swap | Inverser le ratio")!),
