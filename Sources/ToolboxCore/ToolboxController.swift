@@ -104,6 +104,28 @@ public final class ToolboxController {
         groups.firstIndex { $0.label == label }
     }
 
+    /// Rend actif un curseur précis, quel que soit son groupe ; hors des groupes du panneau,
+    /// il va dans un groupe provisoire « Curseur ».
+    public func pinParam(_ p: Param) {
+        flush()
+        if let g = groups.firstIndex(where: { $0.params.contains { $0.id == p.id } }),
+           let i = groups[g].params.firstIndex(where: { $0.id == p.id }) {
+            groupIndex = g; paramIndex = i; lastUsed[g] = i
+        } else if let t = groups.firstIndex(where: { $0.label == "Curseur" && $0.params.count == 1 }) {
+            groups[t] = ParamGroup("Curseur", key: .stopPlay, [p])
+            groupIndex = t; paramIndex = 0
+        } else {
+            groups.append(ParamGroup("Curseur", key: .stopPlay, [p]))
+            lastUsed.append(0)
+            groupIndex = groups.count - 1; paramIndex = 0
+        }
+        mode = .adjusting
+        origin = nil
+        pendingSteps = 0
+        send(.get(p.id))
+        onActivity()
+    }
+
     /// Touche de groupe enfoncée : on parcourt ce groupe à la molette.
     public func beginChoosing(_ g: Int) {
         flush()
@@ -261,7 +283,7 @@ public final class ToolboxController {
             pendingSteps = 0
             if inDevelop { requestValues(of: shownGroupIndex) }
             onModuleChange(m)
-        case .pong, .error, .unknown, .presets, .curve, .check:
+        case .pong, .error, .unknown, .presets, .presetNames, .curve, .check:
             break
         }
     }

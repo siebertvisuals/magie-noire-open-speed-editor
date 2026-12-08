@@ -545,6 +545,17 @@ public final class Engine {
             typeText(t)
         case .open(let target):
             openTarget(target)
+        case .param(let id):
+            guard panel.inDevelop, panel.connected else { toast("Passez en Développement pour régler un curseur"); return }
+            guard let p = Catalog.param(id) ?? panel.groups.flatMap(\.params).first(where: { $0.id == id }) else {
+                toast("Curseur inconnu : \(id)"); return
+            }
+            panel.pinParam(p)
+        case .lrMenu(let path):
+            if !runLightroomMenu(path) { toast("Commande introuvable : \(path.split(separator: ">").last.map(String.init) ?? path)") }
+        case .applyPreset(let name):
+            send(.presetNamed(name))
+            toast("Préréglage : \(name.components(separatedBy: " · ").last ?? name)")
         case .presetApply, .wait, .none:
             break   // « preset:apply » ne s'utilise que pendant le parcours des préréglages
         }
@@ -659,6 +670,8 @@ public final class Engine {
         onFavoritesChange(config.favoritePresets)
         onOverlayChange()
     }
+    /// Clique une commande des menus de Lightroom ; faux si elle est introuvable. Branché par l'app.
+    @ObservationIgnored public var runLightroomMenu: (String) -> Bool = { _ in false }
     @ObservationIgnored public var onFavoritesChange: ([String]) -> Void = { _ in }
 
     /// Messages du plugin : le panneau d'abord, puis ce qui concerne le moteur.

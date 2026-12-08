@@ -35,7 +35,7 @@ final class SettingsModel: ObservableObject {
 }
 
 /// Suggestions d'actions, pour ne pas avoir à connaître la syntaxe par cœur.
-private let suggestions: [(String, [(String, String)])] = [
+let suggestions: [(String, [(String, String)])] = [
     ("Lightroom : tri", [
         ("1 étoile", "lr:rating 1"), ("2 étoiles", "lr:rating 2"), ("3 étoiles", "lr:rating 3"),
         ("4 étoiles", "lr:rating 4"), ("5 étoiles", "lr:rating 5"), ("Sans étoile", "lr:rating 0"),
@@ -75,6 +75,7 @@ private struct ActionField: View {
     let commit: (ActionSpec?) -> Void
     @State private var text = ""
     @State private var valid = true
+    @State private var library = false
 
     var body: some View {
         HStack(spacing: 2) {
@@ -88,6 +89,9 @@ private struct ActionField: View {
                     else if let spec = ActionSpec(t) { valid = true; commit(spec) }
                     else { valid = false }
                 }
+            Button { library = true } label: { Image(systemName: "books.vertical") }
+                .buttonStyle(.borderless).help("Bibliothèque d'actions : curseurs, menus de Lightroom, préréglages…")
+                .sheet(isPresented: $library) { ActionLibraryView(onPick: { text = $0 }, close: { library = false }) }
             Menu {
                 ForEach(suggestions, id: \.0) { group in
                     Menu(group.0) {

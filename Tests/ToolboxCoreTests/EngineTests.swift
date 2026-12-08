@@ -929,3 +929,54 @@ private func developEngine() -> (Engine, Out) {
     #expect(ActionSpec("compose")?.action == .compose)
     #expect(ActionSpec("presets:fav")?.action == .presetsFavorites)
 }
+
+// MARK: Bibliothèque d'actions
+
+@Test func newActionsParseAndRoundTrip() {
+    for t in ["param:Exposure2012", "lrmenu:Photo>Rotation>Pivoter à gauche", "applypreset:Mes presets · Vif"] {
+        let spec = ActionSpec(t)
+        #expect(spec != nil && spec?.text == t, "\(t)")
+    }
+    #expect(ActionSpec("param:Exposure2012")?.label == "Curseur : Exposition")
+    #expect(ActionSpec("lrmenu:Photo>Rotation>Pivoter à gauche")?.label == "Pivoter à gauche")
+    #expect(PluginCommand.presetNamed("A · B").line == "preset-name A · B")
+    #expect(PluginMessage(line: "presetnames\tA · B\tC · D") == .presetNames(["A · B", "C · D"]))
+}
+
+@Test func paramActionPinsAnySliderEvenOutsideTheGroups() {
+    let e = Engine(config: Config.defaults.applying(.sortAndEdit))
+    let o = Out()
+    e.send = { o.sent.append($0) }
+    e.toast = { o.toasts.append($0) }
+    e.frontAppChanged(Config.lightroomBundleID)
+    e.panel.connectionChanged(true)
+    e.panel.receive(.module("develop"))
+    o.sent.removeAll()
+
+    // Dans un groupe existant : on s'y place.
+    e.run(ActionSpec("param:Contrast2012")!, key: .cam1)
+    #expect(e.panel.activeParam.id == "Contrast2012")
+    #expect(o.sent.last == .get("Contrast2012"))
+
+    // Hors des groupes : groupe provisoire « Curseur ».
+    e.run(ActionSpec("param:GrainSize")!, key: .cam1)
+    #expect(e.panel.activeParam.id == "GrainSize" && e.panel.activeGroup.label == "Curseur")
+    e.run(ActionSpec("param:PerspectiveRotate")!, key: .cam1)
+    #expect(e.panel.activeParam.id == "PerspectiveRotate")
+    #expect(e.panel.groups.filter { $0.label == "Curseur" }.count == 1)
+}
+
+@Test func menuAndPresetActionsGoThroughTheirHooks() {
+    let e = Engine(config: Config.defaults)
+    let o = Out()
+    e.send = { o.sent.append($0) }
+    e.toast = { o.toasts.append($0) }
+    var clicked: [String] = []
+    e.runLightroomMenu = { clicked.append($0); return $0.hasPrefix("Photo") }
+    e.run(ActionSpec("lrmenu:Photo>Rotation>Pivoter à gauche")!, key: .cam1)
+    #expect(clicked == ["Photo>Rotation>Pivoter à gauche"] && o.toasts.isEmpty)
+    e.run(ActionSpec("lrmenu:Fichier>Nope")!, key: .cam1)
+    #expect(o.toasts.last == "Commande introuvable : Nope")
+    e.run(ActionSpec("applypreset:Dossier · Vif")!, key: .cam1)
+    #expect(o.sent.last == .presetNamed("Dossier · Vif"))
+}

@@ -106,6 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         engine.onFavoritesChange = { [weak self] _ in self?.saveFavorites() }
+        engine.runLightroomMenu = { LightroomMenus.press($0) }
+        ActionLibrarySource.shared.fetchPresets = { [weak self] in _ = self?.link.send(.presetNames) }
         engine.toast = { [weak self] t in self?.showToast(t) }
         engine.onPanelActivity = { [weak self] in self?.panelActivity() }
         engine.onOverlayChange = { [weak self] in self?.overlaysChanged() }
@@ -124,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             case .error(let e): log("Lightroom : erreur \(e)")
             case .module(let m): log("Lightroom : module \(m)")
             case .check(let f, let u, let miss): showCheckResult(found: f, untested: u, missing: miss)
+            case .presetNames(let n): ActionLibrarySource.shared.presetNames = n
             default: break
             }
             engine.receive(msg)

@@ -59,6 +59,9 @@ public struct Shortcut: Equatable, Sendable {
 ///     open:https://…       ouvrir une app, un fichier ou une URL
 ///     profile:next         profil suivant pour cette app
 ///     presets              parcourir les préréglages Lightroom (la molette choisit, rien n'est appliqué)
+///     param:<id>           règle directement ce curseur (ex. param:Exposure2012)
+///     lrmenu:A>B>C         clique cette commande dans les menus de Lightroom (accessibilité requise)
+///     applypreset:<nom>    applique un préréglage (« Dossier · Nom ») aux photos sélectionnées
 ///     presets:fav          parcourir seulement les préréglages favoris (DIS les ajoute ou les retire pendant le parcours)
 ///     compose              Mode composition : angle, déplacement, zoom du cadre ; CAM 1 à 7 choisissent la ligne
 ///     preset:apply         pendant le parcours : appliquer le préréglage en surbrillance
@@ -81,6 +84,9 @@ public enum Action: Equatable, Sendable {
     case wait(Int)          // millisecondes, dans une macro
     case text(String)       // saisie de texte
     case open(String)       // app, fichier ou URL
+    case param(String)      // un curseur précis, réglé directement à la molette
+    case lrMenu(String)     // une commande des menus de Lightroom : « Photo>Rotation>Pivoter à gauche »
+    case applyPreset(String) // un préréglage par son nom (« Dossier · Nom »), sur les photos sélectionnées
 
     public init?(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespaces)
@@ -97,6 +103,9 @@ public enum Action: Equatable, Sendable {
         else if let a = arg("wait:"), let ms = Int(a), ms >= 0 { self = .wait(ms) }
         else if t.hasPrefix("text:") { self = .text(String(t.dropFirst(5))) }
         else if let a = arg("open:"), !a.isEmpty { self = .open(a) }
+        else if let a = arg("param:"), !a.isEmpty { self = .param(a) }
+        else if let a = arg("lrmenu:"), !a.isEmpty { self = .lrMenu(a) }
+        else if let a = arg("applypreset:"), !a.isEmpty { self = .applyPreset(a) }
         else {
             switch t {
             case "reset": self = .reset
@@ -159,6 +168,9 @@ public enum Action: Equatable, Sendable {
         case .wait(let ms): "Attendre \(ms) ms"
         case .text(let t): "Texte « \(t) »"
         case .open(let o): "Ouvrir \(o)"
+        case .param(let id): "Curseur : \(Catalog.param(id)?.name ?? id)"
+        case .lrMenu(let path): path.split(separator: ">").last.map(String.init) ?? path
+        case .applyPreset(let n): "Préréglage : \(n.components(separatedBy: " · ").last ?? n)"
         }
     }
 
@@ -243,6 +255,9 @@ public struct ActionSpec: Equatable, Sendable, Codable {
         case .wait(let ms): "wait:\(ms)"
         case .text(let t): "text:\(t)"
         case .open(let o): "open:\(o)"
+        case .param(let id): "param:\(id)"
+        case .lrMenu(let p): "lrmenu:\(p)"
+        case .applyPreset(let n): "applypreset:\(n)"
         }
         return label == action.label ? base : "\(base) | \(label)"
     }

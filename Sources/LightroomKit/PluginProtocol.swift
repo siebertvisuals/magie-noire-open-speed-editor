@@ -46,6 +46,10 @@ public enum PluginCommand: Equatable, Sendable {
     /// Applique le n-ième préréglage de la liste (sans aperçu préalable).
     case presetApply(Int)
     case presetCancel
+    /// Applique aux photos sélectionnées le préréglage de ce nom (« Dossier · Nom »).
+    case presetNamed(String)
+    /// Demande les noms des préréglages, sans toucher à la photo.
+    case presetNames
     /// Lit la courbe d'un canal : « rgb », « red », « green » ou « blue ».
     case curveGet(String)
     /// Applique la courbe d'un canal (le dernier envoi gagne côté plugin).
@@ -67,6 +71,8 @@ public enum PluginCommand: Equatable, Sendable {
         case .presetCommit(let n): "preset-commit \(n)"
         case .presetApply(let n): "preset-apply \(n)"
         case .presetCancel: "preset-cancel"
+        case .presetNamed(let n): "preset-name \(n.replacingOccurrences(of: "\n", with: " "))"
+        case .presetNames: "preset-names"
         case .curveGet(let c): "curve-get \(c)"
         case .curveSet(let c, let p): "curve-set \(c) \(CurvePoint.encode(p))"
         case .check(let ids): "check \(ids.joined(separator: ","))"
@@ -82,6 +88,8 @@ public enum PluginMessage: Equatable, Sendable {
     case error(String)
     /// Noms des préréglages, séparés par des tabulations dans la ligne.
     case presets([String])
+    /// Noms de tous les préréglages (réponse à `presetNames`), séparés par des tabulations.
+    case presetNames([String])
     /// Courbe d'un canal telle que lue dans Lightroom.
     case curve(String, [CurvePoint])
     /// Outil de développement actif : « loupe », « crop », « masking »… ; « none » hors Développement.
@@ -94,6 +102,10 @@ public enum PluginMessage: Equatable, Sendable {
 
     public init(line raw: String) {
         let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if line == "presetnames" || line.hasPrefix("presetnames\t") {
+            self = .presetNames(line.split(separator: "\t", omittingEmptySubsequences: false).dropFirst().map(String.init))
+            return
+        }
         if line == "presets" || line.hasPrefix("presets\t") {
             self = .presets(line.split(separator: "\t", omittingEmptySubsequences: false).dropFirst().map(String.init))
             return

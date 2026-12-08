@@ -145,9 +145,48 @@ public enum Catalog {
             Param("PostCropVignetteFeather", "Vignetage : contour progressif", 0, 100, step: 1),
             Param("PostCropVignetteRoundness", "Vignetage : arrondi", -100, 100, step: 1),
             Param("ShadowTint", "Teinte des ombres", -100, 100, step: 1),
+            Param("LuminanceNoiseReductionDetail", "Bruit : détail", 0, 100, step: 1),
+            Param("LuminanceNoiseReductionContrast", "Bruit : contraste", 0, 100, step: 1),
+            Param("ColorNoiseReductionDetail", "Bruit de couleur : détail", 0, 100, step: 1),
+            Param("ColorNoiseReductionSmoothness", "Bruit de couleur : lissage", 0, 100, step: 1),
+            Param("PostCropVignetteHighlightContrast", "Vignetage : hautes lumières", 0, 100, step: 1),
+        ]))
+        out.append(("Objectif et géométrie", [
+            Param("LensProfileDistortionScale", "Profil : distorsion", 0, 200, step: 1),
+            Param("LensProfileVignettingScale", "Profil : vignetage", 0, 200, step: 1),
+            Param("LensManualDistortionAmount", "Distorsion manuelle", -100, 100, step: 1),
+            Param("DefringePurpleAmount", "Frange violette : quantité", 0, 20, step: 1),
+            Param("DefringeGreenAmount", "Frange verte : quantité", 0, 20, step: 1),
+            Param("PerspectiveVertical", "Perspective verticale", -100, 100, step: 1),
+            Param("PerspectiveHorizontal", "Perspective horizontale", -100, 100, step: 1),
+            Param("PerspectiveRotate", "Perspective : rotation", -10, 10, step: 0.1, decimals: 1),
+            Param("PerspectiveScale", "Perspective : échelle", 50, 150, step: 1),
+            Param("PerspectiveAspect", "Perspective : proportions", -100, 100, step: 1),
+            Param("PerspectiveX", "Perspective : décalage X", -100, 100, step: 1),
+            Param("PerspectiveY", "Perspective : décalage Y", -100, 100, step: 1),
+        ]))
+        out.append(("Courbe : points de coupure", [
+            Param("ParametricShadowSplit", "Coupure ombres", 10, 70, step: 1),
+            Param("ParametricMidtoneSplit", "Coupure tons moyens", 20, 80, step: 1),
+            Param("ParametricHighlightSplit", "Coupure hautes lumières", 30, 90, step: 1),
+        ]))
+        out.append(("Étalonnage : luminance", [
+            Param("ColorGradeShadowLum", "Ombres : luminance", -100, 100, step: 1),
+            Param("ColorGradeMidtoneLum", "Tons moyens : luminance", -100, 100, step: 1),
+            Param("ColorGradeHighlightLum", "Hautes lumières : luminance", -100, 100, step: 1),
+            Param("ColorGradeGlobalHue", "Global : teinte", 0, 360, step: 2),
+            Param("ColorGradeGlobalSat", "Global : saturation", 0, 100, step: 1),
+            Param("ColorGradeGlobalLum", "Global : luminance", -100, 100, step: 1),
         ]))
         return out
     }
+
+    /// Tous les curseurs connus, sans doublon.
+    public static var allParams: [Param] {
+        var seen = Set<String>()
+        return known.flatMap(\.1).filter { seen.insert($0.id).inserted }
+    }
+    public static func param(_ id: String) -> Param? { allParams.first { $0.id == id } }
 
     /// Groupes par défaut (maquette du 2026-12-06).
     /// Température : en kelvins pour un fichier RAW ; pour un JPEG Lightroom

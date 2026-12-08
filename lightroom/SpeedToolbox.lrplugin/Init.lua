@@ -18,6 +18,8 @@
 --   curve-set <canal> x,y;…  applique la courbe (applyDevelopSettings)
 --   preset-preview <n>       aperçu du préréglage n (0 = origine)
 --   preset-apply <n>         applique le préréglage n (sans aperçu)
+--   preset-name <Dossier · Nom>  applique ce préréglage aux photos sélectionnées
+--   preset-names             presetnames\t<nom>… (tous les préréglages, sans toucher à la photo)
 --   preset-commit <n>        valide l'aperçu (appliqué aussi aux autres photos sélectionnées) / preset-cancel
 -- Messages envoyés spontanément :
 --   module <nom>             au changement de module (library, develop…)
@@ -367,6 +369,41 @@ end
 
 local function applyPreset(n) applyToPhotos(n, false) end
 
+local function allPresetNames()
+  local names = {}
+  for _, folder in ipairs(LrApplication.developPresetFolders()) do
+    for _, preset in ipairs(folder:getDevelopPresets()) do
+      local full = (folder:getName() .. ' · ' .. preset:getName()):gsub('[\t\r\n]', ' ')
+      table.insert(names, full)
+    end
+  end
+  return names
+end
+
+-- Applique le préréglage de ce nom (« Dossier · Nom ») aux photos sélectionnées.
+local function applyPresetNamed(name)
+  LrTasks.startAsyncTask(function()
+    local catalog = LrApplication.activeCatalog()
+    local photos = catalog:getTargetPhotos() or {}
+    if #photos == 0 then send('error no-photo') return end
+    local found
+    for _, folder in ipairs(LrApplication.developPresetFolders()) do
+      for _, preset in ipairs(folder:getDevelopPresets()) do
+        local full = (folder:getName() .. ' · ' .. preset:getName()):gsub('[\t\r\n]', ' ')
+        if full == name then found = preset break end
+      end
+      if found then break end
+    end
+    if not found then send('error preset-not-found') return end
+    local ok, err = LrTasks.pcall(function()
+      catalog:withWriteAccessDo('Speed Toolbox : préréglage', function()
+        for _, photo in ipairs(photos) do photo:applyDevelopPreset(found) end
+      end)
+    end)
+    if not ok then Trace.write('préréglage impossible : ' .. tostring(err)) send('error preset ' .. tostring(err)) end
+  end)
+end
+
 local function endPresets(keep, n)
   if not keep then wantedPreview = 0 runPreviewWorker() end
   -- Valider : le dernier aperçu demandé finit de s'appliquer, puis on l'étend aux autres photos choisies.
@@ -444,6 +481,10 @@ local function handle(line)
     previewPreset(tonumber(a))
   elseif cmd == 'preset-apply' then
     applyPreset(tonumber(a))
+  elseif cmd == 'preset-name' then
+    applyPresetNamed(string.match(line, '^%s*%S+%s+(.-)%s*$') or '')
+  elseif cmd == 'preset-names' then
+    LrTasks.startAsyncTask(function() send('presetnames\t' .. table.concat(allPresetNames(), '\t')) end)
   elseif cmd == 'preset-commit' then
     endPresets(true, tonumber(a))
   elseif cmd == 'preset-cancel' then
