@@ -519,6 +519,19 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(e.grade == nil)
 }
 
+@Test func clickingAGradeWheelPlacesTheDotAndSelectsTheWheel() {
+    let (e, o) = lightroom()
+    e.keyDown(.snap, at: 0)
+    e.keyDown(.cam1, at: 0.1)
+    e.keyUp(.cam1, at: 0.2)
+    e.keyUp(.snap, at: 0.3)
+    o.sent.removeAll()
+    e.placeWheel(0, dx: 0, dy: 28, radius: 56)   // en bas, à mi-rayon : teinte 90°, saturation 50
+    #expect(e.grade?.selected == 0)
+    #expect(o.sent == [.set("SplitToningShadowHue", 90), .set("SplitToningShadowSaturation", 50)])
+    #expect(e.panel.values["SplitToningShadowHue"] == 90)
+}
+
 // MARK: Panneau selon l'outil
 
 @Test func panelFollowsTheLightroomTool() {
@@ -794,4 +807,57 @@ private func developEngine() -> (Engine, Out) {
     @Test func rejectsForeignFiles() {
         #expect(throws: ProfileBundle.ImportError.notABundle) { try ProfileBundle.decode(Data("{}".utf8)) }
     }
+}
+
+@Suite struct GradeMouseTests {
+    @Test func hueSatFollowsThePointAroundTheWheel() {
+        let r = 56.0
+        #expect(Engine.GradeEditor.hueSat(dx: 28, dy: 0, radius: r) == (0, 50))
+        #expect(Engine.GradeEditor.hueSat(dx: 0, dy: 56, radius: r) == (90, 100))
+        #expect(Engine.GradeEditor.hueSat(dx: -200, dy: 0, radius: r) == (180, 100))
+        #expect(Engine.GradeEditor.hueSat(dx: 0, dy: -28, radius: r) == (270, 50))
+        #expect(Engine.GradeEditor.hueSat(dx: 0, dy: 0, radius: r).sat == 0)
+    }
+}
+
+// MARK: Veille
+
+@Test func sleepsOnlyWhenNoAppWithAProfileIsOpen() {
+    var c = Config.defaults.applying(.sortAndEdit)
+    c.sleepWhenIdle = true
+    let e = Engine(config: c)
+    let o = Out()
+    e.send = { o.sent.append($0) }
+    e.postShortcut = { o.shortcuts.append($0.display) }
+    e.toast = { o.toasts.append($0) }
+    e.panel.connectionChanged(true)
+    e.panel.receive(.module("develop"))
+
+    // Lightroom ouvert mais derrière une autre app : on reste éveillé.
+    e.setRunningApps([Config.lightroomBundleID, "com.apple.Safari"])
+    e.frontAppChanged("com.apple.Safari")
+    #expect(!e.asleep)
+
+    // Plus aucune app à profil : veille complète.
+    e.setRunningApps(["com.apple.Safari"])
+    #expect(e.asleep)
+    o.sent.removeAll(); o.toasts.removeAll()
+    tap(e, .cam1, at: 0)
+    e.wheel(3)
+    #expect(o.sent.isEmpty && o.shortcuts.isEmpty && o.toasts.isEmpty)
+    #expect(e.activeLEDs().isEmpty)
+
+    e.setRunningApps(["com.apple.Safari", Config.lightroomBundleID])
+    #expect(!e.asleep)
+
+    // Une app qui garde l'appareil éveillé sans profil (Resolve).
+    e.keepAwakeApps = ["com.blackmagic-design.DaVinciResolve"]
+    e.setRunningApps(["com.blackmagic-design.DaVinciResolve"])
+    #expect(!e.asleep)
+}
+
+@Test func neverSleepsWhenTheOptionIsOff() {
+    let e = Engine(config: .defaults)
+    e.setRunningApps(["com.apple.Safari"])
+    #expect(!e.asleep)
 }

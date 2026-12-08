@@ -35,6 +35,10 @@ public final class ToolboxController {
     /// Valeur du curseur actif avant le premier cran de cette session de réglage.
     public private(set) var origin: Double?
     public var fine = false
+    /// Mixage HSL classé par couleur (Rouge : teinte, saturation, luminance…) au lieu de par réglage.
+    public var hslByColor = false
+    /// Dernière couleur HSL choisie, pour que « Saturation » reste sur la même couleur que « Teinte ».
+    public private(set) var hslColor = 0
     public private(set) var connected = false
 
     /// Crans de molette pour descendre d'une ligne quand on choisit.
@@ -103,7 +107,7 @@ public final class ToolboxController {
     /// Touche de groupe enfoncée : on parcourt ce groupe à la molette.
     public func beginChoosing(_ g: Int) {
         flush()
-        mode = .choosing(group: g, highlight: lastUsed[g])
+        mode = .choosing(group: g, highlight: hslByColor && hslKinds?.contains(g) == true ? hslColor : lastUsed[g])
         chooseAccumulator = 0
         requestValues(of: g)
         onActivity()
@@ -116,6 +120,7 @@ public final class ToolboxController {
         groupIndex = g
         paramIndex = h
         lastUsed[g] = h
+        if hslKinds?.contains(g) == true { hslColor = h }
         mode = .adjusting
         if changed { origin = nil }
         pendingSteps = 0
@@ -132,6 +137,7 @@ public final class ToolboxController {
         groupIndex = g
         paramIndex = i
         lastUsed[g] = i
+        if hslKinds?.contains(g) == true { hslColor = i }
         origin = nil
         pendingSteps = 0
         send(.get(activeParam.id))
@@ -208,6 +214,9 @@ public final class ToolboxController {
         onActivity()
     }
 
+    /// Montre tout de suite une valeur qu'on vient d'envoyer (Lightroom la confirmera).
+    public func preview(_ id: String, _ v: Double) { values[id] = v }
+
     /// Valeur tapée au clavier pour le curseur actif (bornée à sa plage).
     public func setActive(_ v: Double) {
         guard inDevelop, !isChoosing, connected else { onActivity(); return }
@@ -260,5 +269,68 @@ public final class ToolboxController {
     private func requestValues(of g: Int) {
         guard connected else { return }
         for p in groups[g].params { send(.get(p.id)) }
+        if hslByColor, let kinds = hslKinds, kinds.contains(g) {
+            for k in kinds where k != g { for p in groups[k].params { send(.get(p.id)) } }
+        }
+    }
+
+    // MARK: Affichage du panneau
+
+    /// Indices des groupes Teinte, Saturation, Luminance (dans cet ordre), s'ils sont tous là avec huit couleurs.
+    public var hslKinds: [Int]? {
+        let k = ["Teinte", "Saturation", "Luminance"].compactMap { l in groups.firstIndex { $0.label == l } }
+        guard k.count == 3, k.allSatisfy({ groups[$0].params.count == HSLColor.all.count }) else { return nil }
+        return k
+    }
+
+    /// Vrai quand le groupe montré est classé par couleur.
+    public var showsByColor: Bool { hslByColor && hslKinds?.contains(shownGroupIndex) == true }
+
+    public struct DisplayTab: Equatable {
+        public let label: String
+        public let color: HSLColor?
+        public let group: Int
+        public let param: Int?
+    }
+
+    public struct DisplayRow: Equatable {
+        public let param: Param
+        public let group: Int
+        public let index: Int
+        public let color: HSLColor?
+    }
+
+    /// Onglets du panneau : les groupes, ou les huit couleurs en classement par couleur.
+    public var tabs: [DisplayTab] {
+        if showsByColor {
+            return HSLColor.all.enumerated().map { DisplayTab(label: $1.name, color: $1, group: shownGroupIndex, param: $0) }
+        }
+        return groups.enumerated().map { DisplayTab(label: $1.label, color: nil, group: $0, param: nil) }
+    }
+
+    /// Vrai si l'un des trois réglages de cette couleur n'est pas à zéro.
+    public func colorIsEdited(_ i: Int) -> Bool {
+        guard let kinds = hslKinds else { return false }
+        return kinds.contains { k in groups[k].params.indices.contains(i) && (values[groups[k].params[i].id] ?? 0) != 0 }
+    }
+
+    public var activeTab: Int { showsByColor ? shownParamIndex : shownGroupIndex }
+
+    /// Lignes du panneau : les curseurs du groupe, ou les trois réglages de la couleur choisie.
+    public var rows: [DisplayRow] {
+        if showsByColor, let kinds = hslKinds {
+            let c = shownParamIndex
+            return kinds.map { DisplayRow(param: effective(groups[$0].params[c]), group: $0, index: c, color: HSLColor.all[c]) }
+        }
+        let g = shownGroupIndex
+        let hsl = hslKinds?.contains(g) == true
+        return groups[g].params.enumerated().map {
+            DisplayRow(param: effective($1), group: g, index: $0, color: hsl ? HSLColor.all[$0] : nil)
+        }
+    }
+
+    public var activeRow: Int {
+        if showsByColor, let kinds = hslKinds { return kinds.firstIndex(of: shownGroupIndex) ?? 0 }
+        return shownParamIndex
     }
 }

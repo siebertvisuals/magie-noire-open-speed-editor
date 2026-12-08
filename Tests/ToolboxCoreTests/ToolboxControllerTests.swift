@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import LightroomKit
 import SpeedEditorKit
@@ -133,4 +134,51 @@ private final class Box {
     let sharp = Catalog.develop[3].params[0]
     #expect(sharp.format(40) == "40")
     #expect(exp.fraction(0) == 0.5)
+}
+
+@Suite struct HSLLayoutTests {
+    @Test func byColorShowsThreeKindsOfTheChosenColor() {
+        let (c, _) = makeController()
+        c.hslByColor = true
+        let teinte = c.groupIndex(named: "Teinte")!
+        let sat = c.groupIndex(named: "Saturation")!
+        c.beginChoosing(teinte)
+        c.wheel(4 * 3)
+        #expect(c.showsByColor)
+        #expect(c.tabs.count == 8 && c.tabs[3].label == "Vert")
+        #expect(c.activeTab == 3)
+        #expect(c.rows.map(\.param.id) == ["HueAdjustmentGreen", "SaturationAdjustmentGreen", "LuminanceAdjustmentGreen"])
+        #expect(c.activeRow == 0)
+        c.endChoosing(teinte)
+        // Saturation reste sur la même couleur.
+        c.beginChoosing(sat)
+        #expect(c.activeTab == 3 && c.activeRow == 1)
+        c.endChoosing(sat)
+        #expect(c.activeParam.id == "SaturationAdjustmentGreen")
+    }
+
+    @Test func byKindKeepsGroupsAndAddsColorDots() {
+        let (c, _) = makeController()
+        let teinte = c.groupIndex(named: "Teinte")!
+        c.beginChoosing(teinte)
+        #expect(!c.showsByColor)
+        #expect(c.tabs.count == c.groups.count)
+        #expect(c.rows.count == 8 && c.rows[0].color?.name == "Rouge")
+    }
+
+    @Test func layoutDefaultsAndRoundTrips() throws {
+        #expect(Config.defaults.hslLayout == "kind")
+        var cfg = Config.defaults
+        cfg.hslLayout = "color"
+        let data = try JSONEncoder().encode(cfg)
+        #expect(try JSONDecoder().decode(Config.self, from: data).hslLayout == "color")
+    }
+
+    @Test func editedColorsAreFlaggedFromKnownValues() {
+        let (c, _) = makeController()
+        c.hslByColor = true
+        #expect(!c.colorIsEdited(3))
+        c.receive(.value("SaturationAdjustmentGreen", 12))
+        #expect(c.colorIsEdited(3) && !c.colorIsEdited(0))
+    }
 }

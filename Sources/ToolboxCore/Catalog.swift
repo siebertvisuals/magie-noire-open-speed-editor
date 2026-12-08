@@ -76,9 +76,28 @@ public struct PanelDef: Codable, Equatable, Sendable {
 
 /// Mixage couleur : une composante (teinte, saturation, luminance) pour les 8 couleurs.
 private func hslParams(_ kind: String, _ name: String) -> [Param] {
-    let colors = [("Red", "rouge"), ("Orange", "orange"), ("Yellow", "jaune"), ("Green", "vert"),
-                  ("Aqua", "cyan"), ("Blue", "bleu"), ("Purple", "violet"), ("Magenta", "magenta")]
-    return colors.map { Param("\(kind)Adjustment\($0.0)", "\(name) \($0.1)", -100, 100, step: 1) }
+    HSLColor.all.map { Param("\(kind)Adjustment\($0.id)", "\(name) \($0.name.lowercased())", -100, 100, step: 1) }
+}
+
+/// Les huit couleurs du mixage HSL, avec la teinte de leur pastille (RGB 0…1).
+public struct HSLColor: Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let rgb: (r: Double, g: Double, b: Double)
+    /// Angle de teinte en degrés, pour les pistes dégradées.
+    public let hue: Double
+    public static func == (a: HSLColor, b: HSLColor) -> Bool { a.id == b.id }
+
+    public static let all: [HSLColor] = [
+        HSLColor(id: "Red", name: "Rouge", rgb: (1.00, 0.27, 0.23), hue: 0),
+        HSLColor(id: "Orange", name: "Orange", rgb: (1.00, 0.62, 0.04), hue: 30),
+        HSLColor(id: "Yellow", name: "Jaune", rgb: (1.00, 0.84, 0.04), hue: 55),
+        HSLColor(id: "Green", name: "Vert", rgb: (0.19, 0.82, 0.35), hue: 120),
+        HSLColor(id: "Aqua", name: "Cyan", rgb: (0.25, 0.78, 0.88), hue: 180),
+        HSLColor(id: "Blue", name: "Bleu", rgb: (0.04, 0.52, 1.00), hue: 220),
+        HSLColor(id: "Purple", name: "Violet", rgb: (0.75, 0.35, 0.95), hue: 275),
+        HSLColor(id: "Magenta", name: "Magenta", rgb: (1.00, 0.22, 0.37), hue: 320),
+    ]
 }
 
 public extension Catalog {

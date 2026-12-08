@@ -64,6 +64,14 @@ public final class Engine {
             Wheel(name: "Hautes lumières", hue: "SplitToningHighlightHue", sat: "SplitToningHighlightSaturation", lum: "ColorGradeHighlightLum"),
             Wheel(name: "Global", hue: "ColorGradeGlobalHue", sat: "ColorGradeGlobalSat", lum: "ColorGradeGlobalLum"),
         ]
+        /// Teinte (0…360°) et saturation (0…100) d'un point de la roue : `dx`, `dy` depuis le centre, `radius` en points.
+        /// La teinte part de la droite et tourne dans le sens des aiguilles d'une montre (y vers le bas).
+        public static func hueSat(dx: Double, dy: Double, radius: Double) -> (hue: Double, sat: Double) {
+            var deg = atan2(dy, dx) * 180 / .pi
+            if deg < 0 { deg += 360 }
+            let sat = min(100, (dx * dx + dy * dy).squareRoot() / max(radius, 1) * 100)
+            return (deg.rounded(), sat.rounded())
+        }
         public var selected = 1
         public let opener: Key?
         /// Valeurs à l'ouverture, pour annuler (ESC).
@@ -97,6 +105,23 @@ public final class Engine {
     /// chaque touche enfoncée est signalée à `onSuspendedKey`.
     public var suspended = false {
         didSet { if suspended && !oldValue { releaseAll(); cancelMacro() } }
+    }
+    /// Apps ouvertes (nil tant que l'app ne les a pas listées) et apps qui gardent l'appareil éveillé
+    /// sans avoir de profil (DaVinci Resolve).
+    public private(set) var runningApps: Set<String>?
+    public var keepAwakeApps: Set<String> = []
+    /// En veille : l'option est active et aucune app ouverte n'a de profil à elle.
+    /// Peu importe laquelle est au premier plan. Les profils globaux (sans app) ne comptent pas :
+    /// ils servent partout, la veille sert justement à les taire.
+    public var asleep: Bool {
+        guard config.sleepWhenIdle, let running = runningApps else { return false }
+        let known = Set(config.profiles.flatMap(\.apps)).union(keepAwakeApps)
+        return running.isDisjoint(with: known)
+    }
+    public func setRunningApps(_ apps: Set<String>) {
+        let was = asleep
+        runningApps = apps
+        if asleep && !was { releaseAll(); cancelMacro(); onOverlayChange() }
     }
     @ObservationIgnored public var onSuspendedKey: (Key) -> Void = { _ in }
 
@@ -151,6 +176,7 @@ public final class Engine {
         self.config = config
         self.panel = panel
         self.detector = PressDetector(doubleDelay: config.doubleDelay, longDelay: config.longDelay)
+        panel.hslByColor = config.hslLayout == "color"
         if config.panels != nil { panel.setGroups(config.groups) }
         let first = config.profiles.firstIndex { $0.apps.isEmpty } ?? 0
         self.profileIndex = first
@@ -178,6 +204,7 @@ public final class Engine {
 
     public func apply(_ newConfig: Config) {
         config = newConfig
+        panel.hslByColor = newConfig.hslLayout == "color"
         panel.setGroups(contextGroups())
         detector = PressDetector(doubleDelay: newConfig.doubleDelay, longDelay: newConfig.longDelay)
         releaseAll()
@@ -197,7 +224,8 @@ public final class Engine {
 
     public func frontAppChanged(_ bundleID: String?) {
         frontApp = bundleID
-        selectProfile(for: bundleID, announce: true, force: false)
+        if asleep { releaseAll(); cancelMacro(); onOverlayChange() }
+        selectProfile(for: bundleID, announce: !asleep, force: false)
     }
 
     private func selectProfile(for app: String?, announce: Bool, force: Bool) {
@@ -234,6 +262,7 @@ public final class Engine {
 
     public func keyDown(_ key: Key, at t: TimeInterval) {
         if suspended { onSuspendedKey(key); return }
+        if asleep { return }
         // Carte des touches affichée : rien n'agit dans le logiciel. Les touches Maj (le pouce)
         // changent seulement ce que la carte montre.
         if keyMapVisible, profile.binding(key)?.press?.action != .keyMap {
@@ -294,7 +323,7 @@ public final class Engine {
     }
 
     public func keyUp(_ key: Key, at t: TimeInterval) {
-        if suspended { return }
+        if suspended || asleep { return }
         down.removeAll { $0 == key }
         defer { updateShift() }
         if consumed.remove(key) != nil {
@@ -309,7 +338,7 @@ public final class Engine {
     }
 
     public func tick(at t: TimeInterval) {
-        if suspended { return }
+        if suspended || asleep { return }
         if curveDirty, t - curveLastSend >= curveSendInterval { flushCurve(at: t) }
         flushGrade()
         handle(detector.tick(at: t))
@@ -326,7 +355,7 @@ public final class Engine {
     }
 
     public func wheel(_ steps: Int) {
-        guard steps != 0, !suspended, !keyMapVisible else { return }
+        guard steps != 0, !suspended, !asleep, !keyMapVisible else { return }
         if curve != nil { curveWheel(steps); return }
         if grade != nil { gradeWheel(steps); return }
         if var p = presets {
@@ -463,6 +492,11 @@ public final class Engine {
             openPresets(opener: key)
         case .value:
             openValueEntry()
+        case .hslLayout:
+            config.hslLayout = config.hslLayout == "color" ? "kind" : "color"
+            panel.hslByColor = config.hslLayout == "color"
+            toast(config.hslLayout == "color" ? "HSL : par couleur" : "HSL : par réglage")
+            onPanelActivity()
         case .autoAdvance:
             config.autoAdvance.toggle()
             toast(config.autoAdvance ? "Avance auto : activée" : "Avance auto : coupée")
@@ -514,6 +548,7 @@ public final class Engine {
 
     /// Touches dont la LED doit être allumée : touches tenues, touches de la couche Maj, avance auto.
     public func activeLEDs() -> Set<Key> {
+        guard !asleep else { return [] }
         var s = Set<Key>()
         for (k, a) in holding where a.isHold { s.insert(k) }
         if let sh = shiftKey {
@@ -760,6 +795,21 @@ public final class Engine {
         grade = g
         onOverlayChange()
     }
+
+    /// Souris : un clic ou un glissé sur la roue `i` place le point (teinte et saturation).
+    public func placeWheel(_ i: Int, dx: Double, dy: Double, radius: Double) {
+        guard grade != nil, GradeEditor.wheels.indices.contains(i) else { return }
+        flushGrade()
+        selectWheel(i)
+        let w = GradeEditor.wheels[i]
+        let p = GradeEditor.hueSat(dx: dx, dy: dy, radius: radius)
+        panel.preview(w.hue, p.hue); panel.preview(w.sat, p.sat)
+        send(.set(w.hue, p.hue)); send(.set(w.sat, p.sat))
+        onOverlayChange()
+    }
+
+    /// Vrai pendant un glissé à la souris : le survol ne change plus la roue choisie.
+    public var gradeDragging = false
 
     private func flushGrade() {
         guard !gradePending.isEmpty else { return }

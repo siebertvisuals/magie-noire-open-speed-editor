@@ -80,6 +80,10 @@ public struct Config: Codable, Equatable, Sendable {
     public var autoToolPanels: Bool
     /// Après une note, un drapeau ou un rejet, passe tout de suite à la photo suivante.
     public var autoAdvance: Bool
+    /// Classement du mixage HSL dans le panneau : « kind » (par réglage) ou « color » (par couleur).
+    public var hslLayout: String
+    /// Veille : l'appareil ne fait rien (touches, molette, LED) quand l'app au premier plan n'a aucun profil.
+    public var sleepWhenIdle: Bool
     /// Mini-HUD de la couche active : « auto » (au changement de couche et pouce tenu), « always » ou « off ».
     public var hudMode: String
     /// Macros : nom → étapes (« key:⌘C », « wait:200 », « text:… », « lr:… »…).
@@ -92,14 +96,14 @@ public struct Config: Codable, Equatable, Sendable {
     public var groups: [ParamGroup] { panels?.map(\.group) ?? Catalog.develop }
 
     public init(doubleDelay: TimeInterval = 0.3, longDelay: TimeInterval = 0.45, hideDelay: TimeInterval = 2,
-                pauseWhenResolveRuns: Bool = true, presetPreview: Bool = false, autoToolPanels: Bool = true, autoAdvance: Bool = false, hudMode: String = "auto", macros: [String: [String]] = [:], profiles: [Profile], panels: [PanelDef]? = nil) {
+                pauseWhenResolveRuns: Bool = true, presetPreview: Bool = false, autoToolPanels: Bool = true, autoAdvance: Bool = false, hslLayout: String = "kind", sleepWhenIdle: Bool = false, hudMode: String = "auto", macros: [String: [String]] = [:], profiles: [Profile], panels: [PanelDef]? = nil) {
         self.panels = panels
         self.doubleDelay = doubleDelay; self.longDelay = longDelay; self.hideDelay = hideDelay
-        self.pauseWhenResolveRuns = pauseWhenResolveRuns; self.presetPreview = presetPreview; self.autoToolPanels = autoToolPanels; self.autoAdvance = autoAdvance; self.hudMode = hudMode; self.macros = macros; self.profiles = profiles
+        self.pauseWhenResolveRuns = pauseWhenResolveRuns; self.presetPreview = presetPreview; self.autoToolPanels = autoToolPanels; self.autoAdvance = autoAdvance; self.hslLayout = hslLayout; self.sleepWhenIdle = sleepWhenIdle; self.hudMode = hudMode; self.macros = macros; self.profiles = profiles
     }
 
     enum CodingKeys: String, CodingKey {
-        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, presetPreview, autoToolPanels, autoAdvance, hudMode, macros, profiles, panels
+        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, presetPreview, autoToolPanels, autoAdvance, hslLayout, sleepWhenIdle, hudMode, macros, profiles, panels
     }
 
     /// Les anciennes configurations n'ont pas de « macros » : on tolère.
@@ -112,6 +116,8 @@ public struct Config: Codable, Equatable, Sendable {
         presetPreview = try c.decodeIfPresent(Bool.self, forKey: .presetPreview) ?? false
         autoToolPanels = try c.decodeIfPresent(Bool.self, forKey: .autoToolPanels) ?? true
         autoAdvance = try c.decodeIfPresent(Bool.self, forKey: .autoAdvance) ?? false
+        hslLayout = try c.decodeIfPresent(String.self, forKey: .hslLayout) ?? "kind"
+        sleepWhenIdle = try c.decodeIfPresent(Bool.self, forKey: .sleepWhenIdle) ?? false
         hudMode = try c.decodeIfPresent(String.self, forKey: .hudMode) ?? "auto"
         macros = try c.decodeIfPresent([String: [String]].self, forKey: .macros) ?? [:]
         profiles = try c.decode([Profile].self, forKey: .profiles)

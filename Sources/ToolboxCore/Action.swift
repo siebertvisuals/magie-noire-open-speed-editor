@@ -71,7 +71,7 @@ public enum Action: Equatable, Sendable {
     case shortcut(Shortcut)
     case reset, origin, escape
     case group(String)
-    case fine, keyMap, panel, nextProfile, presets, presetApply, curve, grade, autoAdvance, value, none
+    case fine, keyMap, panel, nextProfile, presets, presetApply, curve, grade, autoAdvance, value, hslLayout, none
     case wheel(WheelRole)
     case wheelWhileHeld(WheelRole)
     case menu(String)
@@ -110,6 +110,7 @@ public enum Action: Equatable, Sendable {
             case "grade": self = .grade
             case "advance": self = .autoAdvance
             case "value": self = .value
+            case "hsl-layout": self = .hslLayout
             case "none", "": self = .none
             default: return nil
             }
@@ -143,6 +144,7 @@ public enum Action: Equatable, Sendable {
         case .grade: "Roues d'étalonnage"
         case .autoAdvance: "Avance auto après note"
         case .value: "Saisir une valeur"
+        case .hslLayout: "Classement HSL"
         case .none: ""
         case .wheel(let r): r.label
         case .wheelWhileHeld(let r): r.label + " (tenir)"
@@ -224,6 +226,7 @@ public struct ActionSpec: Equatable, Sendable, Codable {
         case .grade: "grade"
         case .autoAdvance: "advance"
         case .value: "value"
+        case .hslLayout: "hsl-layout"
         case .none: "none"
         case .wheel(let r): "wheel:\(r.rawValue)"
         case .wheelWhileHeld(let r): "wheelhold:\(r.rawValue)"

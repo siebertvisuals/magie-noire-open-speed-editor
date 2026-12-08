@@ -4,9 +4,16 @@ import SwiftUI
 import ToolboxCore
 
 /// Fenêtre d'affichage non activante, au-dessus du plein écran, transparente aux clics.
+/// Reçoit le clic même quand l'app n'est pas au premier plan (Lightroom reste devant).
+private final class ClickThroughHost<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 final class OverlayPanel<Content: View> {
     let panel: NSPanel
     let host: NSHostingView<Content>
+    /// Vrai : le panneau reçoit la souris (roues d'étalonnage). Sinon la souris le traverse.
+    var interactive: Bool { get { !panel.ignoresMouseEvents } set { panel.ignoresMouseEvents = !newValue } }
 
     init(_ content: Content) {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
@@ -19,7 +26,7 @@ final class OverlayPanel<Content: View> {
         panel.hasShadow = true
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
-        host = NSHostingView(rootView: content)
+        host = ClickThroughHost(rootView: content)
         panel.contentView = host
     }
 
@@ -302,7 +309,7 @@ struct GradeView: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Souris ou CAM 1–4 : choisir la roue")
+                        Text("Souris : cliquer ou glisser dans une roue · CAM 1–4 : choisir la roue")
                         Text("SHTL : teinte · SCRL : saturation · JOG : luminance · ROLL : précis")
                         Text("CUT : réinitialiser la roue · STOP/PLAY : valider · ESC : annuler")
                     }
@@ -340,6 +347,13 @@ struct GradeView: View {
                     .offset(x: dx, y: dy)
             }
             .frame(width: size, height: size)
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                .onChanged { g in
+                    engine.gradeDragging = true
+                    engine.placeWheel(i, dx: g.location.x - size / 2, dy: g.location.y - size / 2, radius: size / 2)
+                }
+                .onEnded { _ in engine.gradeDragging = false })
             Text(w.name).font(.system(size: 11, weight: selected ? .semibold : .regular))
             Text("T \(Int(hue.rounded()))° · S \(Int(sat.rounded()))")
                 .font(.system(size: 10, design: .monospaced)).foregroundStyle(Color(white: 0.7))

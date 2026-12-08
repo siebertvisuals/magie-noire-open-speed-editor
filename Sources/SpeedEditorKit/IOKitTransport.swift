@@ -15,6 +15,8 @@ public final class IOKitSpeedEditorTransport: SpeedEditorTransport {
     public var isConnected: Bool { device != nil }
 
     private let manager: IOHIDManager
+    private var started = false
+    private var paused = false
     private var device: IOHIDDevice?
     private let bufferSize = 64
     private let inputBuffer: UnsafeMutablePointer<UInt8>
@@ -37,6 +39,8 @@ public final class IOKitSpeedEditorTransport: SpeedEditorTransport {
     /// Commence à chercher l'appareil. Renvoie un code IOKit (0 = succès).
     @discardableResult
     public func start(on runLoop: RunLoop = .current) -> IOReturn {
+        started = true
+        paused = false
         let ctx = Unmanaged.passUnretained(self).toOpaque()
         IOHIDManagerRegisterDeviceMatchingCallback(manager, { ctx, _, _, dev in
             guard let ctx else { return }
@@ -48,6 +52,23 @@ public final class IOKitSpeedEditorTransport: SpeedEditorTransport {
         }, ctx)
         IOHIDManagerScheduleWithRunLoop(manager, runLoop.getCFRunLoop(), CFRunLoopMode.defaultMode.rawValue)
         return IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+    }
+
+    /// Libère l'appareil sans fermer le gestionnaire : `resume()` le retrouve tout de suite.
+    /// (Fermer puis rouvrir le gestionnaire ne relistait pas l'appareil déjà branché.)
+    public func pause() {
+        paused = true
+        if let device { IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone)) }
+        device = nil
+    }
+
+    /// Reprend l'appareil : relit ceux qui sont déjà là, l'USB avant le Bluetooth.
+    public func resume() {
+        paused = false
+        guard started, device == nil else { return }
+        let found = (IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? [])
+            .sorted { Self.isUSB($0) && !Self.isUSB($1) }
+        if let first = found.first { attach(first) }
     }
 
     public func stop() {
@@ -67,6 +88,7 @@ public final class IOKitSpeedEditorTransport: SpeedEditorTransport {
     /// Un Speed Editor apparaît. On n'en tient qu'un : l'USB passe avant le
     /// Bluetooth (branché en USB, l'appareil peut rester un moment visible des deux côtés).
     private func attach(_ dev: IOHIDDevice) {
+        if paused { return }
         if let current = device {
             guard !CFEqual(current, dev), Self.isUSB(dev), !Self.isUSB(current) else { return }
             IOHIDDeviceClose(current, IOOptionBits(kIOHIDOptionsTypeNone))

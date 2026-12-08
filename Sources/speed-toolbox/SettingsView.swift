@@ -597,11 +597,17 @@ struct SettingsView: View {
                    isOn: Binding(get: { model.config.autoToolPanels }, set: { v in model.edit { $0.autoToolPanels = v } }))
             Toggle("Passer à la photo suivante après une note, un drapeau ou un rejet",
                    isOn: Binding(get: { model.config.autoAdvance }, set: { v in model.edit { $0.autoAdvance = v } }))
+            Picker("Mixage HSL dans le panneau", selection: Binding(get: { model.config.hslLayout }, set: { v in model.edit { $0.hslLayout = v } })) {
+                Text("Par réglage : Teinte, Saturation, Luminance").tag("kind")
+                Text("Par couleur : Rouge, Orange, Jaune…").tag("color")
+            }
             Picker("Mini-HUD de la couche active", selection: Binding(get: { model.config.hudMode }, set: { v in model.edit { $0.hudMode = v } })) {
                 Text("Discret : au changement de couche et pouce tenu").tag("auto")
                 Text("Toujours affiché dans Lightroom").tag("always")
                 Text("Jamais").tag("off")
             }
+            Toggle("Couper la liaison avec le Speed Editor quand aucune app avec un profil n'est ouverte",
+                   isOn: Binding(get: { model.config.sleepWhenIdle }, set: { v in model.edit { $0.sleepWhenIdle = v } }))
             Toggle("Laisser le Speed Editor à DaVinci Resolve quand il est ouvert",
                    isOn: Binding(get: { model.config.pauseWhenResolveRuns }, set: { v in model.edit { $0.pauseWhenResolveRuns = v } }))
             Section("Disposition Lightroom") {

@@ -30,6 +30,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var hideTimer: Timer?
     var toastTimer: Timer?
     var pausedForResolve = false
+    var transportOn = false
+    var transportStarted = false
+    let menuModel = MenuBarModel()
+    let popover = NSPopover()
+    var lastBattery: Int?
 
     var deviceText = "Speed Editor : non connecté"
     var battery: (charging: Bool, level: Int)?
@@ -69,10 +74,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         presetPanel = OverlayPanel(PresetBrowserView(engine: engine, hover: presetHover))
         curvePanel = OverlayPanel(CurveView(engine: engine))
         gradePanel = OverlayPanel(GradeView(engine: engine, hover: gradeHover))
+        gradePanel.interactive = true
         toastPanel = OverlayPanel(ToastView(model: toastModel))
         hudPanel = OverlayPanel(LayerHUDView(engine: engine))
         entryController = ValueEntryController(engine: engine)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        setupPopover()
 
         loadConfig()
 
@@ -151,24 +158,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
             let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if let id = app?.bundleIdentifier { self?.runningAppsChanged(adding: id) }
             self?.frontAppChanged(app?.bundleIdentifier)
         }
         ws.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
             let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             if app?.bundleIdentifier == resolveBundleID { self?.resolveChanged(running: true) }
+            // La liste des apps ouvertes n'inclut pas encore l'app qui démarre : on l'ajoute à la main.
+            if let id = app?.bundleIdentifier { self?.runningAppsChanged(adding: id) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.runningAppsChanged() }
         }
         ws.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
             let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             if app?.bundleIdentifier == resolveBundleID { self?.resolveChanged(running: false) }
+            // La liste des apps ouvertes n'est pas encore à jour dans la notification.
+            DispatchQueue.main.async { self?.runningAppsChanged() }
         }
 
+        engine.keepAwakeApps = [resolveBundleID]
         frontAppChanged(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         let resolveRuns = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == resolveBundleID }
-        if resolveRuns && engine.config.pauseWhenResolveRuns {
-            resolveChanged(running: true)
-        } else {
-            _ = transport.start(on: .main)
-        }
+        pausedForResolve = resolveRuns && engine.config.pauseWhenResolveRuns
+        runningAppsChanged()
         link.start()
         if !poster.trusted { log("Raccourcis et défilement : autorisation « Accessibilité » requise.") }
         log("Speed Toolbox lancé. Profil : \(engine.profile.name). Tenir FULL VIEW = carte des touches.")
@@ -203,6 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         configProblems = config.problems()
         for p in configProblems { log("Configuration : \(p)") }
         engine.apply(config)
+        if transportOn || pausedForResolve || engine.asleep { updateDevicePower() }
         refreshMenu()
     }
 
@@ -282,7 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func frontAppChanged(_ id: String?) {
         guard id != Bundle.main.bundleIdentifier else { return }
         engine.frontAppChanged(id)
-        if !engine.profile.panel { panel.hide() }
+        if !engine.profile.panel || engine.asleep { panel.hide() }
         updateJogLEDs()
         refreshMenu()
     }
@@ -290,20 +302,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// DaVinci Resolve veut l'appareil pour lui : on le lui laisse.
     func resolveChanged(running: Bool) {
         guard engine.config.pauseWhenResolveRuns else { return }
-        if running && !pausedForResolve {
-            pausedForResolve = true
-            reauthTimer?.invalidate()
-            transport.stop()
-            session.forgetHeldKeys()
-            deviceText = "Speed Editor : laissé à DaVinci Resolve"
-            log("DaVinci Resolve est ouvert : Speed Toolbox libère l'appareil.")
-            showToast("Speed Editor laissé à DaVinci Resolve")
-        } else if !running && pausedForResolve {
-            pausedForResolve = false
-            deviceText = "Speed Editor : non connecté"
-            log("DaVinci Resolve fermé : Speed Toolbox reprend l'appareil.")
-            _ = transport.start(on: .main)
+        if running != pausedForResolve {
+            pausedForResolve = running
+            log(running ? "DaVinci Resolve est ouvert : Speed Toolbox libère l'appareil."
+                        : "DaVinci Resolve fermé : Speed Toolbox reprend l'appareil.")
+            if running { showToast("Speed Editor laissé à DaVinci Resolve") }
         }
+        updateDevicePower()
+    }
+
+    /// Apps ouvertes (pas seulement au premier plan) : sert à la veille complète.
+    func runningAppsChanged(adding extra: String? = nil) {
+        var ids = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        if let extra { ids.insert(extra) }
+        let was = engine.asleep
+        engine.setRunningApps(ids)
+        if was != engine.asleep { log("Veille : \(engine.asleep ? "oui" : "non") (apps ouvertes avec profil : \(ids.intersection(Set(engine.config.profiles.flatMap(\.apps))).sorted()))") }
+        updateDevicePower()
+    }
+
+    /// Libère ou reprend la liaison avec l'appareil : Resolve ouvert, ou veille complète.
+    func updateDevicePower() {
+        let release = pausedForResolve || engine.asleep
+        log("Liaison : libérer=\(release) (resolve=\(pausedForResolve), veille=\(engine.asleep)) actif=\(transportOn) connecté=\(transport.isConnected)")
+        if release && transportOn {
+            transportOn = false
+            reauthTimer?.invalidate()
+            if transport.isConnected { try? session.setLEDs([]); try? session.setJogLEDs([]) }
+            transport.pause()
+            session.forgetHeldKeys()
+            ledsReady = false
+            battery = nil
+            if !pausedForResolve { log("Aucune app avec un profil n'est ouverte : Speed Toolbox libère l'appareil (veille).") }
+        } else if !release && !transportOn {
+            transportOn = true
+            log("Reprise de l'appareil.")
+            if transportStarted { transport.resume() } else { transportStarted = true; _ = transport.start(on: .main) }
+            // Si l'appareil n'est pas revenu au bout de 3 s, on rouvre la liaison.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self, transportOn, !transport.isConnected else { return }
+                log("Appareil absent après la reprise : nouvel essai.")
+                transport.resume()
+            }
+        }
+        deviceText = pausedForResolve ? "Speed Editor : laissé à DaVinci Resolve"
+            : engine.asleep ? "Speed Editor : en veille" : (transport.isConnected ? deviceText : "Speed Editor : non connecté")
         refreshMenu()
     }
 
@@ -363,15 +406,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     var shownRole: WheelRole?
+    var shownAsleep = false
 
     func updateJogLEDs() {
         let role = engine.wheelRole
         guard transport.isConnected else { return }
-        let leds: JogLEDs = switch role {
+        let awake: JogLEDs = switch role {
         case .adjust: .shuttle
         case .navigate: .jog
         case .scroll: .scroll
         }
+        let leds: JogLEDs = engine.asleep ? [] : awake
+        shownAsleep = engine.asleep
         try? session.setJogLEDs(leds)
         shownRole = role
     }
@@ -387,7 +433,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let gf = gradePanel.panel.frame
             if gf.contains(m) {
                 let p = CGPoint(x: m.x - gf.minX, y: gf.maxY - m.y)
-                if let i = gradeHover.rows.first(where: { $0.value.contains(p) })?.key { engine.selectWheel(i) }
+                if !engine.gradeDragging, let i = gradeHover.rows.first(where: { $0.value.contains(p) })?.key { engine.selectWheel(i) }
             }
             return
         }
@@ -403,7 +449,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard panel.isShown, engine.panel.inDevelop, !engine.panel.isChoosing, f.contains(m) else { return }
         let p = CGPoint(x: m.x - f.minX, y: f.maxY - m.y)
         let c = engine.panel
-        let t = hoverMap.target(at: p, shownGroup: c.shownGroupIndex)
+        let t = hoverMap.target(at: p, in: c)
         if let t {
             c.hover(group: t.group, param: t.param ?? c.lastUsed[t.group])
         }
@@ -459,7 +505,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             } else if panel.isShown {
                 armHideTimer()
             }
-            if engine.wheelRole != shownRole { updateJogLEDs(); refreshMenu() }
+            if engine.wheelRole != shownRole || engine.asleep != shownAsleep { updateJogLEDs(); refreshMenu() }
             updateHUD()
             updateEntry()
         }
@@ -493,7 +539,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             want = inApp && (engine.shiftIsLayer || hudUntil > Date())
         }
-        if engine.keyMapVisible { want = false }
+        if engine.keyMapVisible || engine.asleep { want = false }
         if want {
             if hudPanel.isShown { hudPanel.relayout() } else { hudPanel.show(.bottomRight) }
         } else {
@@ -549,50 +595,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func refreshMenu() {
         guard let statusItem else { return }
+        if let b = battery { lastBattery = b.level }
         let batteryText = battery.map { "\($0.level) %\($0.charging ? " ⚡︎" : "")" }
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "dial.medium", accessibilityDescription: "Speed Toolbox")
+            let asleep = engine.asleep && !pausedForResolve
+            button.image = NSImage(systemSymbolName: asleep ? "moon" : "dial.medium", accessibilityDescription: "Speed Toolbox")
             button.imagePosition = .imageLeading
             button.title = batteryText.map { " \($0)" } ?? ""
             button.appearsDisabled = !transport.isConnected
+            button.target = self
+            button.action = #selector(togglePopover)
         }
+        statusItem.menu = nil
 
-        let menu = NSMenu()
-        func info(_ s: String) {
-            let item = NSMenuItem(title: s, action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
-        }
-        func command(_ title: String, _ action: Selector, _ key: String = "") {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
-            item.target = self
-            menu.addItem(item)
-        }
-        info(deviceText)
-        if let b = battery { info("Batterie : \(b.level) %\(b.charging ? " (en charge)" : "")") }
-        info(engine.panel.connected ? "Lightroom : plugin connecté" : "Lightroom : en attente du plugin")
-        if engine.panel.connected { info("Module : \(moduleName(engine.panel.module))") }
-        menu.addItem(.separator())
-        info("Profil : \(engine.profile.name)")
-        info(engine.wheelRole.label)
-        if !poster.trusted { command("Autoriser les raccourcis (Accessibilité)…", #selector(askAccessibility)) }
-        if !configProblems.isEmpty { info("Configuration : \(configProblems.count) problème(s)") }
-        menu.addItem(.separator())
-        info("Tenir FULL VIEW : carte des touches")
-        if Bundle.main.bundlePath.hasSuffix(".app") {
-            let item = NSMenuItem(title: "Lancer à l'ouverture de session", action: #selector(toggleLogin), keyEquivalent: "")
-            item.target = self
-            item.state = SMAppService.mainApp.status == .enabled ? .on : .off
-            menu.addItem(item)
-        }
-        command("Réglages…", #selector(openSettings), ",")
-        command("Vérifier les réglages Lightroom", #selector(checkParams))
-        command("Ajouter les nouveautés par défaut", #selector(addDefaults))
-        command("Ouvrir le fichier de configuration", #selector(openConfig))
-        command("Recharger la configuration", #selector(reloadConfig), "r")
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quitter Speed Toolbox", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        statusItem.menu = menu
+        let m = menuModel
+        m.link = pausedForResolve ? .resolve : engine.asleep ? .asleep : transport.isConnected ? .active : .searching
+        m.transportName = transport.transportName ?? ""
+        m.battery = battery
+        m.lastBattery = lastBattery
+        m.lightroomUp = engine.panel.connected
+        m.module = moduleName(engine.panel.module)
+        m.profile = engine.profile.name
+        m.wheel = engine.wheelRole.label
+        m.showLogin = Bundle.main.bundlePath.hasSuffix(".app")
+        m.loginOn = SMAppService.mainApp.status == .enabled
+        m.accessibilityOK = poster.trusted
+        m.problems = configProblems.count
+    }
+
+    func setupPopover() {
+        let m = menuModel
+        func act(_ f: @escaping () -> Void) -> () -> Void { { [weak self] in self?.popover.performClose(nil); f() } }
+        m.actions = [
+            "settings": act { [unowned self] in openSettings() },
+            "check": act { [unowned self] in checkParams() },
+            "defaults": act { [unowned self] in addDefaults() },
+            "openConfig": act { [unowned self] in openConfig() },
+            "reload": act { [unowned self] in reloadConfig() },
+            "access": act { [unowned self] in askAccessibility() },
+            "quit": act { NSApp.terminate(nil) },
+            "login": { [unowned self] in toggleLogin(); refreshMenu() },
+        ]
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: MenuBarView(m: m))
+    }
+
+    @objc func togglePopover() {
+        if popover.isShown { popover.performClose(nil); return }
+        refreshMenu()
+        guard let button = statusItem.button else { return }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
     }
 }
 

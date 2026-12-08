@@ -6,9 +6,16 @@ import ToolboxCore
 final class HoverMap {
     var rows: [Int: CGRect] = [:]
     var groups: [Int: CGRect] = [:]
-    func target(at p: CGPoint, shownGroup: Int) -> (group: Int, param: Int?)? {
-        if let g = groups.first(where: { $0.value.contains(p) })?.key { return (g, nil) }
-        if let r = rows.first(where: { $0.value.contains(p) })?.key { return (shownGroup, r) }
+    /// Cible sous la souris : une pastille (groupe, ou couleur) ou une ligne.
+    func target(at p: CGPoint, in c: ToolboxController) -> (group: Int, param: Int?)? {
+        let tabs = c.tabs
+        if let i = groups.first(where: { $0.value.contains(p) })?.key, tabs.indices.contains(i) {
+            return (tabs[i].group, tabs[i].param)
+        }
+        let rows = c.rows
+        if let i = self.rows.first(where: { $0.value.contains(p) })?.key, rows.indices.contains(i) {
+            return (rows[i].group, rows[i].index)
+        }
         return nil
     }
 }
@@ -23,6 +30,10 @@ struct PanelView: View {
     private let muted = Color(white: 0.6)
 
     private var accent: Color { c.isChoosing ? orange : green }
+
+    private func swatch(_ k: HSLColor) -> Color { Color(red: k.rgb.r, green: k.rgb.g, blue: k.rgb.b) }
+    /// « Teinte rouge » → « Teinte » quand la couleur est déjà dans la pastille choisie.
+    private func shortName(_ n: String) -> String { n.split(separator: " ").first.map(String.init) ?? n }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -61,12 +72,15 @@ struct PanelView: View {
     // MARK: Groupes
 
     private var groupStrip: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: c.groups.count > 6 ? 5 : max(1, c.groups.count)), spacing: 4) {
-            ForEach(Array(c.groups.enumerated()), id: \.offset) { i, g in
-                let on = i == c.shownGroupIndex
-                Text(g.label)
+        let items = c.tabs
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: items.count > 6 ? (c.showsByColor ? 4 : 5) : max(1, items.count)), spacing: 4) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, g in
+                let on = i == c.activeTab
+                HStack(spacing: 4) {
+                    if let k = g.color { Circle().fill(swatch(k)).frame(width: 7, height: 7) }
+                    Text(g.label).lineLimit(1).minimumScaleFactor(0.7)
+                }
                     .font(.system(size: 10.5, weight: on ? .semibold : .regular))
-                    .lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                     .background(Capsule().fill(on ? accent.opacity(0.9) : Color.white.opacity(0.07)))
@@ -79,14 +93,16 @@ struct PanelView: View {
     // MARK: Curseur actif
 
     private var hero: some View {
-        let g = c.groups[c.shownGroupIndex]
-        let p = c.effective(g.params[min(c.shownParamIndex, g.params.count - 1)])
+        let r = c.rows[min(c.activeRow, c.rows.count - 1)]
+        let p = r.param
         let v = c.values[p.id]
+        let tag = c.tabs[min(c.activeTab, c.tabs.count - 1)].label
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(p.name).font(.system(size: 14, weight: .semibold))
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if let k = r.color { Circle().fill(swatch(k)).frame(width: 9, height: 9) }
+                Text(c.showsByColor ? shortName(p.name) : p.name).font(.system(size: 14, weight: .semibold))
                 Spacer()
-                Text(c.isChoosing ? "CHOISIR" : (c.fine ? "PRÉCIS" : g.label.uppercased()))
+                Text(c.isChoosing ? "CHOISIR" : (c.fine ? "PRÉCIS" : tag.uppercased()))
                     .font(.system(size: 9.5, weight: .bold, design: .rounded)).tracking(0.8)
                     .foregroundStyle(accent)
             }
@@ -96,24 +112,29 @@ struct PanelView: View {
                 .contentTransition(.numericText())
                 .animation(.easeOut(duration: 0.1), value: v)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Slider(param: p, value: v, accent: accent, thick: true)
+            Slider(param: p, value: v, accent: r.color.map { swatch($0) } ?? accent, thick: true)
         }
     }
 
     // MARK: Les autres curseurs du groupe
 
     private var others: some View {
-        let g = c.groups[c.shownGroupIndex]
+        let items = c.rows
         return VStack(spacing: 1) {
-            ForEach(Array(g.params.enumerated()), id: \.offset) { i, raw in
-                let p = c.effective(raw)
-                let lit = i == c.shownParamIndex
+            ForEach(Array(items.enumerated()), id: \.offset) { i, r in
+                let p = r.param
+                let lit = i == c.activeRow
                 let v = c.values[p.id]
                 HStack(spacing: 10) {
-                    Text(p.name).font(.system(size: 12, weight: lit ? .semibold : .regular))
-                        .foregroundStyle(lit ? Color.white : Color(white: 0.72))
-                        .frame(width: 118, alignment: .leading).lineLimit(1)
-                    Slider(param: p, value: v, accent: lit ? accent : Color.white.opacity(0.5), thick: false)
+                    HStack(spacing: 6) {
+                        if !c.showsByColor, let k = r.color { Circle().fill(swatch(k)).frame(width: 7, height: 7) }
+                        Text(c.showsByColor ? shortName(p.name) : p.name).font(.system(size: 12, weight: lit ? .semibold : .regular))
+                            .foregroundStyle(lit ? Color.white : Color(white: 0.72))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: 118, alignment: .leading)
+                    Slider(param: p, value: v, accent: lit ? (r.color.map { swatch($0) } ?? accent) : Color.white.opacity(0.5), thick: false)
                     Text(v.map(p.format) ?? "…")
                         .font(.system(size: 11, design: .rounded)).monospacedDigit()
                         .foregroundStyle(lit ? Color.white : muted)
