@@ -774,3 +774,24 @@ private func developEngine() -> (Engine, Out) {
     e.tick(at: 4)
     #expect(o.shortcuts.last == "⌘Z")               // les touches agissent de nouveau
 }
+
+@Suite struct ProfileBundleTests {
+    @Test func exportImportRoundTripRenamesAndKeepsMacros() throws {
+        let cfg = Config.defaults.applying(.sortAndEdit)
+        let dev = try #require(cfg.profiles.firstIndex { $0.name.hasSuffix("Développement") })
+        let data = try cfg.exportBundle(profiles: [dev]).encoded()
+        let bundle = try ProfileBundle.decode(data)
+        #expect(bundle.profiles.count == 1)
+        #expect(bundle.macros["crop-swap"] != nil)
+        var other = cfg
+        other.macros = [:]
+        let merged = other.importing(bundle)
+        #expect(merged.profiles.count == cfg.profiles.count + 1)
+        #expect(merged.profiles.last?.name.hasSuffix("(2)") == true)
+        #expect(merged.macros["crop-swap"] != nil)
+    }
+
+    @Test func rejectsForeignFiles() {
+        #expect(throws: ProfileBundle.ImportError.notABundle) { try ProfileBundle.decode(Data("{}".utf8)) }
+    }
+}

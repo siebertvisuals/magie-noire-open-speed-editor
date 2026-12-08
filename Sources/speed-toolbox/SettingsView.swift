@@ -2,6 +2,7 @@ import AppKit
 import SpeedEditorKit
 import SwiftUI
 import ToolboxCore
+import UniformTypeIdentifiers
 
 /// Données de la fenêtre de réglages : une copie de la configuration, écrite
 /// seulement quand on enregistre.
@@ -116,6 +117,13 @@ struct SettingsView: View {
                 Button("Dupliquer") { duplicateProfile() }
                 Button("Supprimer") { deleteProfile() }
                     .disabled(model.config.profiles.count <= 1)
+                Menu("Échanger") {
+                    Button("Exporter ce profil…") { exportProfiles(all: false) }
+                    Button("Exporter tous les profils…") { exportProfiles(all: true) }
+                    Divider()
+                    Button("Importer des profils…") { importProfiles() }
+                }
+                .menuStyle(.borderlessButton).fixedSize()
                 Spacer()
                 if !model.problems.isEmpty {
                     Label("\(model.problems.count) problème(s)", systemImage: "exclamationmark.triangle")
@@ -643,6 +651,29 @@ struct SettingsView: View {
     private func addProfile() {
         model.edit { c in c.profiles.append(Profile(name: "Nouveau profil")) }
         model.profile = model.config.profiles.count - 1
+    }
+
+    private func exportProfiles(all: Bool) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = (all ? "Speed Toolbox profils" : model.config.profiles[profileIndex].name) + ".json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let indices = all ? Array(model.config.profiles.indices) : [profileIndex]
+        do { try model.config.exportBundle(profiles: indices).encoded().write(to: url, options: .atomic) }
+        catch { NSAlert(error: error).runModal() }
+    }
+
+    private func importProfiles() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let bundle = try ProfileBundle.decode(Data(contentsOf: url))
+            let before = model.config.profiles.count
+            model.edit { $0 = $0.importing(bundle) }
+            model.profile = before
+        } catch { NSAlert(error: error).runModal() }
     }
 
     private func duplicateProfile() {
