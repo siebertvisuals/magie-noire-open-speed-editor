@@ -1,7 +1,7 @@
 import LightroomKit
 
-/// Interpolation d'une courbe des tonalités (spline cubique monotone) : sert à l'affichage
-/// et à placer un nouveau point exactement sur la courbe.
+/// Tone curve interpolation (monotone cubic spline): used for drawing
+/// and for placing a new point exactly on the curve.
 public enum CurveMath {
     public static func value(_ pts: [CurvePoint], at x: Double) -> Double {
         guard pts.count >= 2 else { return x }

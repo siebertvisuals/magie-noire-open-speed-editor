@@ -6,13 +6,13 @@ return {
   LrInitPlugin = 'Init.lua',
   LrShutdownPlugin = 'Shutdown.lua',
   LrForceInitPlugin = true,
-  -- Fichier › Modules externes supplémentaires
+  -- File › Plug-in Extras
   LrExportMenuItems = {
-    { title = 'Speed Toolbox : état', file = 'Status.lua' },
+    { title = 'Speed Toolbox: status', file = 'Status.lua' },
   },
-  -- Bibliothèque › Modules externes supplémentaires
+  -- Library › Plug-in Extras
   LrLibraryMenuItems = {
-    { title = 'Speed Toolbox : état', file = 'Status.lua' },
+    { title = 'Speed Toolbox: status', file = 'Status.lua' },
   },
-  VERSION = { major = 0, minor = 2, revision = 8 },
+  VERSION = { major = 0, minor = 2, revision = 9 },
 }

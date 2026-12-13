@@ -1,8 +1,8 @@
 import AppKit
 import ApplicationServices
 
-/// Les menus de Lightroom lus et cliqués par l'accessibilité de macOS :
-/// chaque commande de la barre de menus devient une action possible (`lrmenu:Photo>…>Commande`).
+/// Lightroom's menus read and clicked through macOS accessibility:
+/// every menu bar command becomes a possible action (`lrmenu:Photo>…>Command`).
 enum LightroomMenus {
     struct Entry: Identifiable, Hashable {
         let path: [String]
@@ -24,12 +24,12 @@ enum LightroomMenus {
     private static func children(_ e: AXUIElement) -> [AXUIElement] { (value(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] }
     private static func title(_ e: AXUIElement) -> String { (value(e, kAXTitleAttribute) as? String) ?? "" }
 
-    /// Sous-menu d'un élément de menu (le premier enfant de rôle AXMenu).
+    /// Submenu of a menu item (the first child with role AXMenu).
     private static func submenu(_ e: AXUIElement) -> AXUIElement? {
         children(e).first { (value($0, kAXRoleAttribute) as? String) == kAXMenuRole }
     }
 
-    /// Toutes les commandes (feuilles) des menus, hors menu Pomme et séparateurs.
+    /// All commands (leaves) of the menus, excluding the Apple menu and separators.
     static func list() -> [Entry]? {
         guard AXIsProcessTrusted(), let app, let bar = value(app, kAXMenuBarAttribute) else { return nil }
         var out: [Entry] = []
@@ -42,14 +42,14 @@ enum LightroomMenus {
                 else { out.append(Entry(path: path + [t], enabled: (value(item, kAXEnabledAttribute) as? Bool) ?? true)) }
             }
         }
-        for top in children(bar as! AXUIElement).dropFirst() {   // le premier est le menu Pomme
+        for top in children(bar as! AXUIElement).dropFirst() {   // the first is the Apple menu
             let t = title(top)
             if let m = submenu(top), !t.isEmpty { walk(m, [t], depth: 1) }
         }
         return out
     }
 
-    /// Clique la commande « A>B>C ». Faux si Lightroom est fermé, l'accès refusé ou la commande introuvable.
+    /// Clicks the command "A>B>C". False if Lightroom is closed, access denied or the command not found.
     @discardableResult
     static func press(_ path: String) -> Bool {
         guard AXIsProcessTrusted(), let app, let bar = value(app, kAXMenuBarAttribute) else { return false }

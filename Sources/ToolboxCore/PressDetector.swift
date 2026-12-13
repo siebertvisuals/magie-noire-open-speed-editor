@@ -1,14 +1,14 @@
 import Foundation
 import SpeedEditorKit
 
-/// Types d'appui sur une touche : simple, double, long.
+/// Press types on a key: single, double, long.
 ///
-/// - Une touche sans action « double » déclenche son appui simple dès le
-///   relâchement (aucun délai).
-/// - Avec une action « double », l'appui simple attend `doubleDelay` pour
-///   savoir si un second appui suit.
-/// - Avec une action « longue », tenir `longDelay` la déclenche pendant
-///   l'appui ; le relâchement ne fait alors plus rien.
+/// - A key without a "double" action fires its single press on
+///   release (no delay).
+/// - With a "double" action, the single press waits `doubleDelay` to
+///   see whether a second press follows.
+/// - With a "long" action, holding for `longDelay` fires it while
+///   pressed; the release then does nothing.
 public struct PressDetector {
     public enum Gesture: Equatable, Sendable {
         case tap(Key), double(Key), long(Key)
@@ -25,8 +25,8 @@ public struct PressDetector {
 
     private var downAt: [Key: TimeInterval] = [:]
     private var needs: [Key: Needs] = [:]
-    private var spent: Set<Key> = []                 // appui long déjà déclenché, ou touche utilisée autrement
-    private var waitingTap: [Key: TimeInterval] = [:] // relâché, en attente d'un éventuel second appui
+    private var spent: Set<Key> = []                 // long press already fired, or key used otherwise
+    private var waitingTap: [Key: TimeInterval] = [:] // released, waiting for a possible second press
 
     public init(doubleDelay: TimeInterval = 0.3, longDelay: TimeInterval = 0.45) {
         self.doubleDelay = doubleDelay
@@ -37,7 +37,7 @@ public struct PressDetector {
 
     public mutating func down(_ key: Key, at t: TimeInterval, needs n: Needs) -> [Gesture] {
         var out: [Gesture] = []
-        // Une autre touche en attente de double appui : son appui simple part tout de suite.
+        // Another key waiting for a double press: its single press fires right away.
         for (k, _) in waitingTap where k != key {
             out.append(.tap(k))
             waitingTap[k] = nil
@@ -61,7 +61,7 @@ public struct PressDetector {
         return []
     }
 
-    /// À appeler régulièrement (~16 ms) : appuis longs et appuis simples en attente.
+    /// Call regularly (~16 ms): long presses and pending single presses.
     public mutating func tick(at t: TimeInterval) -> [Gesture] {
         var out: [Gesture] = []
         for (k, start) in downAt where !spent.contains(k) {
@@ -78,7 +78,7 @@ public struct PressDetector {
         return out
     }
 
-    /// La touche a servi autrement (combinaison, molette) : son relâchement ne déclenche rien.
+    /// The key was used otherwise (combination, wheel): its release triggers nothing.
     public mutating func markUsed(_ key: Key) {
         if downAt[key] != nil { spent.insert(key) }
     }

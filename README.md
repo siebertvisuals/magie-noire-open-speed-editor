@@ -4,7 +4,7 @@ Turn a Blackmagic **DaVinci Speed Editor** into a TourBox-style controller for *
 
 Everything is written from scratch in Swift (no TourBox, FreeWheel or MIDI2LR code). It runs 100 % locally: no account, no telemetry, no network access beyond `127.0.0.1`. See [NOTICE.md](NOTICE.md) for attributions, [SPEC.md](SPEC.md) for the original spec and [TOURBOX-ANALYSE.md](TOURBOX-ANALYSE.md) for the behaviour analysis.
 
-> The app's interface is currently in French.
+> **Beta (0.6.0-beta.1), work in progress.** Expect rough edges. See [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does
 
@@ -71,7 +71,7 @@ Run the tests with `swift test` (no hardware needed).
 
 ## Status
 
-Personal project, in active development, tested on one machine (Lightroom Classic 16.0). Expect rough edges. Issues and pull requests are welcome.
+Personal project, beta, in active development, tested on one machine (Lightroom Classic 16.0). Expect rough edges. Issues and pull requests are welcome.
 
 ## License
 

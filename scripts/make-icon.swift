@@ -1,4 +1,4 @@
-// Dessine l'icône de l'app : swift scripts/make-icon.swift <dossier .iconset>
+// Draws the app icon: swift scripts/make-icon.swift <.iconset folder>
 import AppKit
 
 func render(_ px: Int) -> Data {
@@ -11,7 +11,7 @@ func render(_ px: Int) -> Data {
     let ctx = NSGraphicsContext.current!.cgContext
     ctx.scaleBy(x: s, y: s)
 
-    // Tuile : carré arrondi, dégradé sombre.
+    // Tile: rounded square, dark gradient.
     let tile = NSBezierPath(roundedRect: NSRect(x: 40, y: 40, width: 944, height: 944), xRadius: 210, yRadius: 210)
     ctx.saveGState()
     tile.addClip()
@@ -22,7 +22,7 @@ func render(_ px: Int) -> Data {
     tile.lineWidth = 4
     tile.stroke()
 
-    // Grille de touches (3 × 2) en haut.
+    // Key grid (3 × 2) at the top.
     let k: CGFloat = 150, gap: CGFloat = 26
     let gx: CGFloat = 263
     let rows: [CGFloat] = [720, 544]
@@ -34,7 +34,7 @@ func render(_ px: Int) -> Data {
         }
     }
 
-    // Molette : disque noir, anneau vert, repère.
+    // Wheel: black disc, green ring, marker.
     let center = NSPoint(x: 512, y: 290)
     let R: CGFloat = 215
     let ring = NSBezierPath(ovalIn: NSRect(x: center.x - R, y: center.y - R, width: 2 * R, height: 2 * R))
@@ -43,7 +43,7 @@ func render(_ px: Int) -> Data {
     ring.lineWidth = 18; ring.stroke()
     let inner = NSBezierPath(ovalIn: NSRect(x: center.x - 130, y: center.y - 130, width: 260, height: 260))
     NSColor(white: 0.12, alpha: 1).setFill(); inner.fill()
-    // Repère de la molette (petit trait vers le haut-droite).
+    // Wheel marker (short stroke toward the top right).
     let mark = NSBezierPath()
     mark.move(to: NSPoint(x: center.x + 60, y: center.y + 130))
     mark.line(to: NSPoint(x: center.x + 90, y: center.y + 185))

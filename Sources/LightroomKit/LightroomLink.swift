@@ -1,12 +1,12 @@
 import Foundation
 import Network
 
-/// La connexion au plugin Lightroom : deux sockets TCP locaux, reconnectés seuls.
+/// The connection to the Lightroom plugin: two local TCP sockets, reconnected automatically.
 ///
-/// Tous les rappels arrivent sur la file principale.
+/// All callbacks arrive on the main queue.
 public final class LightroomLink {
     public var onMessage: ((PluginMessage) -> Void)?
-    /// Appelé quand l'état change : vrai quand les deux sens sont ouverts.
+    /// Called when the state changes: true when both directions are open.
     public var onConnectionChange: ((Bool) -> Void)?
 
     public private(set) var isConnected = false
@@ -44,7 +44,7 @@ public final class LightroomLink {
         update()
     }
 
-    /// Envoie une commande ; ignorée tant que la connexion n'est pas prête.
+    /// Sends a command; ignored until the connection is ready.
     @discardableResult
     public func send(_ command: PluginCommand) -> Bool {
         guard isConnected, let commands else { return false }
@@ -52,7 +52,7 @@ public final class LightroomLink {
         return true
     }
 
-    // MARK: - Connexion
+    // MARK: - Connection
 
     private func connect() {
         guard running else { return }

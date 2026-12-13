@@ -3,15 +3,15 @@ import Observation
 import LightroomKit
 import SpeedEditorKit
 
-/// Logique du Panneau flottant, sans affichage ni matériel (testable).
+/// Floating Panel logic, without display or hardware (testable).
 ///
-/// - Tenir une touche de groupe : le panneau s'ouvre sur ce groupe, la molette
-///   parcourt les curseurs ; relâcher choisit le curseur en surbrillance.
-///   Un appui court rouvre directement le dernier curseur du groupe.
-/// - Sinon la molette règle le curseur actif (ROLL tenu = précis, pas ÷ 4).
-/// - CUT réinitialise le curseur actif ; ESC le remet à sa valeur d'avant le
-///   réglage (ou annule le choix en cours).
-/// - Les valeurs affichées sont celles que renvoie Lightroom.
+/// - Hold a group key: the panel opens on that group, the wheel
+///   steps through the sliders; releasing picks the highlighted slider.
+///   A short press reopens the group's last slider directly.
+/// - Otherwise the wheel adjusts the active slider (ROLL held = fine, step ÷ 4).
+/// - CUT resets the active slider; ESC puts it back to its value from before the
+///   adjustment (or cancels the choice in progress).
+/// - The values shown are those Lightroom returns.
 @Observable
 public final class ToolboxController {
     public enum Mode: Equatable {
@@ -28,26 +28,26 @@ public final class ToolboxController {
     public private(set) var module = "unknown"
     public private(set) var tool = "none"
     public private(set) var ranges: [String: ClosedRange<Double>] = [:]
-    /// Appelé quand l'outil de développement change (« loupe », « crop », « masking »…).
-    /// Appelé quand le module Lightroom change.
+    /// Called when the develop tool changes ("loupe", "crop", "masking"…).
+    /// Called when the Lightroom module changes.
     @ObservationIgnored public var onModuleChange: (String) -> Void = { _ in }
     @ObservationIgnored public var onToolChange: (String) -> Void = { _ in }
-    /// Valeur du curseur actif avant le premier cran de cette session de réglage.
+    /// Value of the active slider before the first notch of this adjustment session.
     public private(set) var origin: Double?
     public var fine = false
-    /// Mixage HSL classé par couleur (Rouge : teinte, saturation, luminance…) au lieu de par réglage.
+    /// HSL mixer sorted by color (Red: hue, saturation, luminance…) instead of by setting.
     public var hslByColor = false
-    /// Dernière couleur HSL choisie, pour que « Saturation » reste sur la même couleur que « Teinte ».
+    /// Last HSL color chosen, so that "Saturation" stays on the same color as "Hue".
     public private(set) var hslColor = 0
     public private(set) var connected = false
 
-    /// Crans de molette pour descendre d'une ligne quand on choisit.
+    /// Wheel notches to go down one row when choosing.
     public var stepsPerRow = 4
     public var fineFactor = 0.25
 
-    /// Envoi d'une commande au plugin.
+    /// Sending a command to the plugin.
     @ObservationIgnored public var send: (PluginCommand) -> Void = { _ in }
-    /// Geste de l'utilisateur sur l'appareil (le panneau s'affiche).
+    /// User gesture on the device (the panel shows up).
     @ObservationIgnored public var onActivity: () -> Void = {}
 
     @ObservationIgnored private var pendingSteps = 0.0
@@ -58,7 +58,7 @@ public final class ToolboxController {
         self.lastUsed = Array(repeating: 0, count: groups.count)
     }
 
-    /// Remplace les panneaux (configuration modifiée).
+    /// Replaces the panels (configuration changed).
     public func setGroups(_ new: [ParamGroup]) {
         guard !new.isEmpty, new != groups else { return }
         flush()
@@ -72,12 +72,12 @@ public final class ToolboxController {
         if connected { requestValues(of: 0) }
     }
 
-    // MARK: État dérivé
+    // MARK: Derived state
 
     public var activeGroup: ParamGroup { groups[groupIndex] }
     public var activeParam: Param { effective(activeGroup.params[paramIndex]) }
 
-    /// Les réglages locaux (masques) prennent les bornes données par Lightroom : pas et affichage suivent.
+    /// Local settings (masks) take the bounds given by Lightroom: step and display follow.
     public func effective(_ p: Param) -> Param {
         guard p.id.hasPrefix("local_"), let r = ranges[p.id], r.upperBound > r.lowerBound, p.max > p.min else { return p }
         let scale = (r.upperBound - r.lowerBound) / (p.max - p.min)
@@ -87,35 +87,41 @@ public final class ToolboxController {
     public var inDevelop: Bool { module == "develop" }
     public var isChoosing: Bool { if case .choosing = mode { true } else { false } }
 
-    /// Groupe montré par le panneau : celui qu'on parcourt, sinon l'actif.
+    /// Group shown by the panel: the one being browsed, otherwise the active one.
     public var shownGroupIndex: Int {
         if case .choosing(let g, _) = mode { return g }
         return groupIndex
     }
-    /// Ligne en surbrillance dans le groupe montré.
+    /// Highlighted row in the shown group.
     public var shownParamIndex: Int {
         if case .choosing(_, let h) = mode { return h }
         return paramIndex
     }
 
-    // MARK: Actions (appelées par Engine selon le profil)
+    // MARK: Actions (called by Engine according to the profile)
+
+    /// Former French group names, still accepted so that older configuration files keep working.
+    static let legacyGroupNames = ["Lumière": "Light", "Couleur": "Color", "Présence": "Presence", "Détail": "Detail",
+                                   "Étalonnage": "Grading", "Courbe": "Curve", "Recadrage": "Crop", "Calibrage": "Calibration",
+                                   "Teinte": "Hue", "Saturation": "Saturation", "Luminance": "Luminance", "Curseur": "Slider"]
 
     public func groupIndex(named label: String) -> Int? {
         groups.firstIndex { $0.label == label }
+            ?? Self.legacyGroupNames[label].flatMap { name in groups.firstIndex { $0.label == name } }
     }
 
-    /// Rend actif un curseur précis, quel que soit son groupe ; hors des groupes du panneau,
-    /// il va dans un groupe provisoire « Curseur ».
+    /// Makes a specific slider active, whatever its group; outside the panel's groups,
+    /// it goes into a temporary "Slider" group.
     public func pinParam(_ p: Param) {
         flush()
         if let g = groups.firstIndex(where: { $0.params.contains { $0.id == p.id } }),
            let i = groups[g].params.firstIndex(where: { $0.id == p.id }) {
             groupIndex = g; paramIndex = i; lastUsed[g] = i
-        } else if let t = groups.firstIndex(where: { $0.label == "Curseur" && $0.params.count == 1 }) {
-            groups[t] = ParamGroup("Curseur", key: .stopPlay, [p])
+        } else if let t = groups.firstIndex(where: { $0.label == "Slider" && $0.params.count == 1 }) {
+            groups[t] = ParamGroup("Slider", key: .stopPlay, [p])
             groupIndex = t; paramIndex = 0
         } else {
-            groups.append(ParamGroup("Curseur", key: .stopPlay, [p]))
+            groups.append(ParamGroup("Slider", key: .stopPlay, [p]))
             lastUsed.append(0)
             groupIndex = groups.count - 1; paramIndex = 0
         }
@@ -126,9 +132,9 @@ public final class ToolboxController {
         onActivity()
     }
 
-    /// Touche de groupe enfoncée : on parcourt ce groupe à la molette.
-    /// `cycle` : le panneau est déjà affiché sur ce groupe, donc rappuyer passe au curseur suivant
-    /// (et reboucle sur le premier après le dernier).
+    /// Group key pressed: this group is browsed with the wheel.
+    /// `cycle`: the panel is already shown on this group, so pressing again moves to the next slider
+    /// (and loops back to the first after the last).
     public func beginChoosing(_ g: Int, cycle: Bool = false) {
         flush()
         var start = hslByColor && hslKinds?.contains(g) == true ? hslColor : lastUsed[g]
@@ -141,7 +147,7 @@ public final class ToolboxController {
         onActivity()
     }
 
-    /// Touche de groupe relâchée : le curseur en surbrillance devient actif.
+    /// Group key released: the highlighted slider becomes active.
     public func endChoosing(_ g: Int) {
         guard case .choosing(let cg, let h) = mode, cg == g else { return }
         let changed = g != groupIndex || h != paramIndex
@@ -156,8 +162,8 @@ public final class ToolboxController {
         onActivity()
     }
 
-    /// Survol à la souris (comme le « HoverAdjust » de TourBox) : la ligne sous le curseur
-    /// devient le curseur réglé par la molette.
+    /// Mouse hover (like TourBox's "HoverAdjust"): the row under the cursor
+    /// becomes the slider adjusted by the wheel.
     public func hover(group g: Int, param i: Int) {
         guard inDevelop, !isChoosing, groups.indices.contains(g), groups[g].params.indices.contains(i) else { return }
         guard g != groupIndex || i != paramIndex else { return }
@@ -192,7 +198,7 @@ public final class ToolboxController {
         onActivity()
     }
 
-    /// ESC : annule un choix en cours, sinon revient à la valeur d'avant.
+    /// ESC: cancels a choice in progress, otherwise goes back to the previous value.
     public func escape() {
         if isChoosing {
             mode = .adjusting
@@ -202,7 +208,7 @@ public final class ToolboxController {
         }
     }
 
-    // MARK: Touches par défaut (sans profil : tests et démo)
+    // MARK: Default keys (without a profile: tests and demo)
 
     @discardableResult
     public func keyDown(_ key: Key) -> Bool {
@@ -223,7 +229,7 @@ public final class ToolboxController {
         return false
     }
 
-    /// Crans entiers de molette (voir WheelStepper).
+    /// Whole wheel notches (see WheelStepper).
     public func wheel(_ steps: Int) {
         guard steps != 0 else { return }
         switch mode {
@@ -242,10 +248,10 @@ public final class ToolboxController {
         onActivity()
     }
 
-    /// Montre tout de suite une valeur qu'on vient d'envoyer (Lightroom la confirmera).
+    /// Immediately shows a value that was just sent (Lightroom will confirm it).
     public func preview(_ id: String, _ v: Double) { values[id] = v }
 
-    /// Valeur tapée au clavier pour le curseur actif (bornée à sa plage).
+    /// Value typed on the keyboard for the active slider (clamped to its range).
     public func setActive(_ v: Double) {
         guard inDevelop, !isChoosing, connected else { onActivity(); return }
         flush()
@@ -257,7 +263,7 @@ public final class ToolboxController {
         onActivity()
     }
 
-    /// Envoie les crans accumulés (appelé toutes les ~16 ms par l'app).
+    /// Sends the accumulated notches (called every ~16 ms by the app).
     public func flush() {
         guard pendingSteps != 0, connected, case .adjusting = mode else { return }
         let delta = pendingSteps * activeParam.step
@@ -302,16 +308,16 @@ public final class ToolboxController {
         }
     }
 
-    // MARK: Affichage du panneau
+    // MARK: Panel display
 
-    /// Indices des groupes Teinte, Saturation, Luminance (dans cet ordre), s'ils sont tous là avec huit couleurs.
+    /// Indices of the Hue, Saturation, Luminance groups (in that order), if all are there with eight colors.
     public var hslKinds: [Int]? {
-        let k = ["Teinte", "Saturation", "Luminance"].compactMap { l in groups.firstIndex { $0.label == l } }
+        let k = ["Hue", "Saturation", "Luminance"].compactMap { l in groups.firstIndex { $0.label == l } }
         guard k.count == 3, k.allSatisfy({ groups[$0].params.count == HSLColor.all.count }) else { return nil }
         return k
     }
 
-    /// Vrai quand le groupe montré est classé par couleur.
+    /// True when the shown group is sorted by color.
     public var showsByColor: Bool { hslByColor && hslKinds?.contains(shownGroupIndex) == true }
 
     public struct DisplayTab: Equatable {
@@ -328,7 +334,7 @@ public final class ToolboxController {
         public let color: HSLColor?
     }
 
-    /// Onglets du panneau : les groupes, ou les huit couleurs en classement par couleur.
+    /// Panel tabs: the groups, or the eight colors in by-color sorting.
     public var tabs: [DisplayTab] {
         if showsByColor {
             return HSLColor.all.enumerated().map { DisplayTab(label: $1.name, color: $1, group: shownGroupIndex, param: $0) }
@@ -336,7 +342,7 @@ public final class ToolboxController {
         return groups.enumerated().map { DisplayTab(label: $1.label, color: nil, group: $0, param: nil) }
     }
 
-    /// Vrai si l'un des trois réglages de cette couleur n'est pas à zéro.
+    /// True if one of this color's three settings is not at zero.
     public func colorIsEdited(_ i: Int) -> Bool {
         guard let kinds = hslKinds else { return false }
         return kinds.contains { k in groups[k].params.indices.contains(i) && (values[groups[k].params[i].id] ?? 0) != 0 }
@@ -344,7 +350,7 @@ public final class ToolboxController {
 
     public var activeTab: Int { showsByColor ? shownParamIndex : shownGroupIndex }
 
-    /// Lignes du panneau : les curseurs du groupe, ou les trois réglages de la couleur choisie.
+    /// Panel rows: the group's sliders, or the three settings of the chosen color.
     public var rows: [DisplayRow] {
         if showsByColor, let kinds = hslKinds {
             let c = shownParamIndex

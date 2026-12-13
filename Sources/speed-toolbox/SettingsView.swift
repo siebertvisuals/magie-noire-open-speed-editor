@@ -4,8 +4,8 @@ import SwiftUI
 import ToolboxCore
 import UniformTypeIdentifiers
 
-/// Données de la fenêtre de réglages : une copie de la configuration, écrite
-/// seulement quand on enregistre.
+/// Settings window data: a copy of the configuration, written
+/// only when saving.
 final class SettingsModel: ObservableObject {
     @Published var config: Config
     @Published var profile = 0
@@ -34,41 +34,41 @@ final class SettingsModel: ObservableObject {
     var problems: [String] { config.problems() }
 }
 
-/// Suggestions d'actions, pour ne pas avoir à connaître la syntaxe par cœur.
+/// Action suggestions, so you do not have to know the syntax by heart.
 let suggestions: [(String, [(String, String)])] = [
-    ("Lightroom : tri", [
-        ("1 étoile", "lr:rating 1"), ("2 étoiles", "lr:rating 2"), ("3 étoiles", "lr:rating 3"),
-        ("4 étoiles", "lr:rating 4"), ("5 étoiles", "lr:rating 5"), ("Sans étoile", "lr:rating 0"),
-        ("Retenir", "lr:pick"), ("Rejeter", "lr:reject"), ("Sans marquage", "lr:unflag"),
-        ("Libellé rouge", "lr:label red"), ("Libellé jaune", "lr:label yellow"), ("Libellé vert", "lr:label green"),
-        ("Libellé bleu", "lr:label blue"), ("Libellé violet", "lr:label purple"), ("Sans libellé", "lr:label none"),
+    ("Lightroom: culling", [
+        ("1 star", "lr:rating 1"), ("2 stars", "lr:rating 2"), ("3 stars", "lr:rating 3"),
+        ("4 stars", "lr:rating 4"), ("5 stars", "lr:rating 5"), ("No stars", "lr:rating 0"),
+        ("Pick", "lr:pick"), ("Reject", "lr:reject"), ("Unflag", "lr:unflag"),
+        ("Red label", "lr:label red"), ("Yellow label", "lr:label yellow"), ("Green label", "lr:label green"),
+        ("Blue label", "lr:label blue"), ("Purple label", "lr:label purple"), ("No label", "lr:label none"),
     ]),
-    ("Lightroom : navigation", [
-        ("Photo suivante", "lr:next"), ("Photo précédente", "lr:previous"),
-        ("Biblio. / Dév.", "lr:toggle-module"), ("Bibliothèque", "lr:module library"), ("Développement", "lr:module develop"),
+    ("Lightroom: navigation", [
+        ("Next photo", "lr:next"), ("Previous photo", "lr:previous"),
+        ("Library / Develop", "lr:toggle-module"), ("Library", "lr:module library"), ("Develop", "lr:module develop"),
     ]),
-    ("Lightroom : réglages", [
-        ("Réglages auto", "lr:autotone"), ("Tout réinitialiser", "lr:reset-all"),
-        ("Pivoter à gauche", "lr:rotate left"), ("Pivoter à droite", "lr:rotate right"),
-        ("Outil Recadrage", "lr:tool crop"), ("Outil Masques", "lr:tool masking"), ("Outil Retouche", "lr:tool dust"),
+    ("Lightroom: settings", [
+        ("Auto settings", "lr:autotone"), ("Reset all", "lr:reset-all"),
+        ("Rotate left", "lr:rotate left"), ("Rotate right", "lr:rotate right"),
+        ("Crop tool", "lr:tool crop"), ("Masking tool", "lr:tool masking"), ("Spot removal tool", "lr:tool dust"),
     ]),
-    ("Panneau et molette", [
-        ("Réinitialiser le curseur", "reset"), ("Valeur d'avant", "origin"), ("Annuler / fermer", "escape"),
-        ("Précis (tenir)", "fine"), ("Groupe Lumière (tenir)", "group:Lumière"), ("Groupe Couleur (tenir)", "group:Couleur"),
-        ("Groupe Présence (tenir)", "group:Présence"), ("Groupe Détail (tenir)", "group:Détail"),
-        ("Groupe Étalonnage (tenir)", "group:Étalonnage"), ("Groupe Courbe (tenir)", "group:Courbe"),
-        ("Groupe Recadrage (tenir)", "group:Recadrage"), ("Préréglages", "presets"), ("Préréglages favoris", "presets:fav"), ("Mode composition", "compose"), ("Panneau de développement complet", "fullpanel"), ("Appliquer le préréglage", "preset:apply"), ("Courbe des tonalités", "curve"), ("Roues d'étalonnage", "grade"),
-        ("Molette : réglage", "wheel:adjust"), ("Molette : navigation", "wheel:navigate"), ("Molette : défilement", "wheel:scroll"),
-        ("Navigation (tenir)", "wheelhold:navigate"), ("Panneau épinglé", "panel"),
+    ("Panel and wheel", [
+        ("Reset slider", "reset"), ("Previous value", "origin"), ("Cancel / close", "escape"),
+        ("Fine (hold)", "fine"), ("Light group (hold)", "group:Light"), ("Color group (hold)", "group:Color"),
+        ("Presence group (hold)", "group:Presence"), ("Detail group (hold)", "group:Detail"),
+        ("Grading group (hold)", "group:Grading"), ("Curve group (hold)", "group:Curve"),
+        ("Crop group (hold)", "group:Crop"), ("Presets", "presets"), ("Favorite presets", "presets:fav"), ("Composition mode", "compose"), ("Full Develop Panel", "fullpanel"), ("Apply preset", "preset:apply"), ("Tone curve", "curve"), ("Grading wheels", "grade"),
+        ("Wheel: adjust", "wheel:adjust"), ("Wheel: navigate", "wheel:navigate"), ("Wheel: scroll", "wheel:scroll"),
+        ("Navigate (hold)", "wheelhold:navigate"), ("Pin panel", "panel"),
     ]),
     ("Application", [
-        ("Carte des touches (tenir)", "keymap"), ("Profil suivant", "profile:next"),
-        ("Menu rapide…", "menu:lightroom"), ("Macro…", "macro:nom"), ("Raccourci…", "key:⌘Z"),
-        ("Texte…", "text:Bonjour"), ("Ouvrir…", "open:https://"), ("Rien", "none"),
+        ("Key Map (hold)", "keymap"), ("Next profile", "profile:next"),
+        ("Quick Menu…", "menu:lightroom"), ("Macro…", "macro:name"), ("Shortcut…", "key:⌘Z"),
+        ("Text…", "text:Hello"), ("Open…", "open:https://"), ("Nothing", "none"),
     ]),
 ]
 
-/// Champ d'action : validé à la frappe, rouge tant que le texte n'est pas compris.
+/// Action field: validated as you type, red while the text is not understood.
 private struct ActionField: View {
     let placeholder: String
     let initial: String
@@ -90,7 +90,7 @@ private struct ActionField: View {
                     else { valid = false }
                 }
             Button { library = true } label: { Image(systemName: "books.vertical") }
-                .buttonStyle(.borderless).help("Bibliothèque d'actions : curseurs, menus de Lightroom, préréglages…")
+                .buttonStyle(.borderless).help("Action library: sliders, Lightroom menus, presets…")
                 .sheet(isPresented: $library) { ActionLibraryView(onPick: { text = $0 }, close: { library = false }) }
             Menu {
                 ForEach(suggestions, id: \.0) { group in
@@ -99,7 +99,7 @@ private struct ActionField: View {
                     }
                 }
                 Divider()
-                Button("Effacer") { text = "" }
+                Button("Clear") { text = "" }
             } label: { Image(systemName: "chevron.down.circle") }
                 .menuStyle(.borderlessButton).frame(width: 26)
         }
@@ -113,27 +113,27 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Picker("Profil", selection: $model.profile) {
+                Picker("Profile", selection: $model.profile) {
                     ForEach(Array(model.config.profiles.enumerated()), id: \.offset) { i, p in Text(p.name).tag(i) }
                 }
                 .frame(width: 280)
-                Button("Nouveau profil") { addProfile() }
-                Button("Dupliquer") { duplicateProfile() }
-                Button("Supprimer") { deleteProfile() }
+                Button("New profile") { addProfile() }
+                Button("Duplicate") { duplicateProfile() }
+                Button("Delete") { deleteProfile() }
                     .disabled(model.config.profiles.count <= 1)
-                Menu("Échanger") {
-                    Button("Exporter ce profil…") { exportProfiles(all: false) }
-                    Button("Exporter tous les profils…") { exportProfiles(all: true) }
+                Menu("Exchange") {
+                    Button("Export this profile…") { exportProfiles(all: false) }
+                    Button("Export all profiles…") { exportProfiles(all: true) }
                     Divider()
-                    Button("Importer des profils…") { importProfiles() }
+                    Button("Import profiles…") { importProfiles() }
                 }
                 .menuStyle(.borderlessButton).fixedSize()
                 Spacer()
                 if !model.problems.isEmpty {
-                    Label("\(model.problems.count) problème(s)", systemImage: "exclamationmark.triangle")
+                    Label("\(model.problems.count) problem(s)", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange).help(model.problems.joined(separator: "\n"))
                 }
-                Button("Enregistrer") { model.save() }
+                Button("Save") { model.save() }
                     .keyboardShortcut("s")
                     .disabled(!model.dirty)
                     .buttonStyle(.borderedProminent)
@@ -141,32 +141,32 @@ struct SettingsView: View {
             .padding(12)
             Divider()
             TabView {
-                keysTab.tabItem { Text("Touches") }
-                panelsTab.tabItem { Text("Panneaux") }
+                keysTab.tabItem { Text("Keys") }
+                panelsTab.tabItem { Text("Panels") }
                 macrosTab.tabItem { Text("Macros") }
-                menusTab.tabItem { Text("Menus rapides") }
-                generalTab.tabItem { Text("Général") }
+                menusTab.tabItem { Text("Quick Menus") }
+                generalTab.tabItem { Text("General") }
             }
             .padding(10)
         }
         .frame(minWidth: 960, minHeight: 820)
     }
 
-    // MARK: Touches
+    // MARK: Keys
 
     private var profileIndex: Int { min(model.profile, max(0, model.config.profiles.count - 1)) }
 
     private var keysTab: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 14) {
-                TextField("Nom du profil", text: Binding(
+                TextField("Profile name", text: Binding(
                     get: { model.config.profiles[profileIndex].name },
                     set: { v in model.edit { $0.profiles[profileIndex].name = v } }))
                     .frame(width: 220)
-                Toggle("Panneau flottant (Lightroom)", isOn: Binding(
+                Toggle("Floating Panel (Lightroom)", isOn: Binding(
                     get: { model.config.profiles[profileIndex].panel },
                     set: { v in model.edit { $0.profiles[profileIndex].panel = v } }))
-                Picker("Molette", selection: Binding(
+                Picker("Wheel", selection: Binding(
                     get: { model.config.profiles[profileIndex].wheel },
                     set: { v in model.edit { $0.profiles[profileIndex].wheel = v } })) {
                     ForEach(WheelRole.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -174,7 +174,7 @@ struct SettingsView: View {
                 .frame(width: 260)
             }
             HStack {
-                Text("Apps (identifiants, séparés par une virgule ; vide = Global)").font(.caption).foregroundStyle(.secondary)
+                Text("Apps (identifiers, comma-separated; empty = Global)").font(.caption).foregroundStyle(.secondary)
                 TextField("com.adobe.LightroomClassicCC7", text: Binding(
                     get: { model.config.profiles[profileIndex].apps.joined(separator: ", ") },
                     set: { v in
@@ -182,19 +182,19 @@ struct SettingsView: View {
                     }))
             }
             HStack {
-                Text("Modules Lightroom (library, develop… ; vide = tous)").font(.caption).foregroundStyle(.secondary)
+                Text("Lightroom modules (library, develop…; empty = all)").font(.caption).foregroundStyle(.secondary)
                 TextField("develop", text: Binding(
                     get: { model.config.profiles[profileIndex].modules.joined(separator: ", ") },
                     set: { v in
                         model.edit { $0.profiles[profileIndex].modules = v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty } }
                     }))
             }
-            Text("Cliquez une touche, ou appuyez dessus sur le Speed Editor (il ne déclenche rien tant que cette fenêtre est ouverte).")
+            Text("Click a key, or press it on the Speed Editor (it triggers nothing while this window is open).")
                 .font(.caption).foregroundStyle(.secondary)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     SpeedEditorLayout(scale: 0.78, wheel: {
-                        Text("Molette").font(.system(size: 11)).foregroundStyle(Color(white: 0.5))
+                        Text("Wheel").font(.system(size: 11)).foregroundStyle(Color(white: 0.5))
                     }) { key, size in
                         let b = model.config.profiles[profileIndex].keys[key.label]
                         let extra = [b?.double.map { "×2 \($0.label)" }, b?.long.map { "long \($0.label)" }]
@@ -218,16 +218,16 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(key.label).font(.system(size: 13, weight: .semibold, design: .monospaced))
                 HStack(alignment: .top, spacing: 10) {
-                    editorField("Appui", b?.press) { spec in setBinding(key) { $0.press = spec } }
-                    editorField("Double appui", b?.double) { spec in setBinding(key) { $0.double = spec } }
-                    editorField("Appui long", b?.long) { spec in setBinding(key) { $0.long = spec } }
+                    editorField("Press", b?.press) { spec in setBinding(key) { $0.press = spec } }
+                    editorField("Double press", b?.double) { spec in setBinding(key) { $0.double = spec } }
+                    editorField("Long press", b?.long) { spec in setBinding(key) { $0.long = spec } }
                 }
             }
             .id(key.rawValue)
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.12)))
         } else {
-            Text("Cliquez une touche du dessin, ou appuyez dessus sur le Speed Editor, pour la configurer.")
+            Text("Click a key in the drawing, or press it on the Speed Editor, to configure it.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }
@@ -253,7 +253,7 @@ struct SettingsView: View {
     }
 
     private var combosSection: some View {
-        DisclosureGroup("Combinaisons (touche tenue + autre touche) : \(model.config.profiles[profileIndex].combos.count)") {
+        DisclosureGroup("Combinations (held key + another key): \(model.config.profiles[profileIndex].combos.count)") {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(model.config.profiles[profileIndex].combos.enumerated()), id: \.offset) { i, c in
                     HStack {
@@ -267,7 +267,7 @@ struct SettingsView: View {
                             .buttonStyle(.borderless)
                     }
                 }
-                Button("Ajouter une combinaison") {
+                Button("Add a combination") {
                     model.edit { $0.profiles[profileIndex].combos.append(Combo(held: Key.syncBin.label, key: Key.cam1.label, action: ActionSpec("none")!)) }
                 }
             }
@@ -283,11 +283,11 @@ struct SettingsView: View {
         .labelsHidden().frame(width: 150)
     }
 
-    // MARK: Panneaux
+    // MARK: Panels
 
     @State private var panelIndex = 0
 
-    /// Modifie les panneaux (la liste par défaut est copiée dans la configuration à la première modification).
+    /// Edits the panels (the default list is copied into the configuration on the first change).
     private func editPanels(_ change: @escaping (inout [PanelDef]) -> Void) {
         model.edit { c in
             var p = c.effectivePanels
@@ -296,7 +296,7 @@ struct SettingsView: View {
         }
     }
 
-    /// Touche qui ouvre le panneau dans le profil affiché, d'après « group:nom ».
+    /// Key that opens the panel in the displayed profile, from "group:name".
     private func openingKey(of label: String) -> Key? {
         model.config.profiles[profileIndex].keys.first { $0.value.press?.text == "group:\(label)" }
             .flatMap { entry in Key.allCases.first { $0.label == entry.key } }
@@ -339,14 +339,14 @@ struct SettingsView: View {
         let panels = model.config.effectivePanels
         let i = min(panelIndex, max(0, panels.count - 1))
         return HStack(alignment: .top, spacing: 0) {
-            // Liste des panneaux
+            // Panel list
             VStack(spacing: 0) {
                 List(selection: Binding(get: { Optional(i) }, set: { panelIndex = $0 ?? 0 })) {
                     ForEach(Array(panels.enumerated()), id: \.offset) { n, p in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(p.label).font(.system(size: 13, weight: .semibold))
                             HStack(spacing: 6) {
-                                Text("\(p.params.count) curseur\(p.params.count > 1 ? "s" : "")")
+                                Text("\(p.params.count) slider\(p.params.count > 1 ? "s" : "")")
                                 if let k = openingKey(of: p.label) {
                                     Text(k.label).font(.system(size: 9, weight: .medium, design: .monospaced))
                                         .padding(.horizontal, 5).padding(.vertical, 1)
@@ -367,15 +367,15 @@ struct SettingsView: View {
                 Divider()
                 HStack(spacing: 4) {
                     Button {
-                        editPanels { $0.append(PanelDef(label: "Panneau \($0.count + 1)", params: [])) }
+                        editPanels { $0.append(PanelDef(label: "Panel \($0.count + 1)", params: [])) }
                         panelIndex = panels.count
-                    } label: { Label("Nouveau", systemImage: "plus") }
+                    } label: { Label("New", systemImage: "plus") }
                     Spacer()
                     Button {
                         editPanels { if $0.count > 1 { $0.remove(at: i) } }
                         panelIndex = max(0, i - 1)
                     } label: { Image(systemName: "trash") }
-                    .help("Supprimer ce panneau")
+                    .help("Delete this panel")
                     .disabled(panels.count <= 1)
                 }
                 .buttonStyle(.borderless)
@@ -393,22 +393,22 @@ struct SettingsView: View {
     private func panelEditor(_ p: PanelDef, index i: Int) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                TextField("Nom du panneau", text: Binding(get: { p.label }, set: { rename(panel: i, from: p.label, to: $0) }))
+                TextField("Panel name", text: Binding(get: { p.label }, set: { rename(panel: i, from: p.label, to: $0) }))
                     .textFieldStyle(.plain)
                     .font(.system(size: 22, weight: .semibold))
-                Text("Un panneau est un groupe de curseurs que tu règles à la molette.")
+                Text("A panel is a group of sliders that you adjust with the wheel.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             HStack(spacing: 10) {
                 Image(systemName: "hand.tap").foregroundStyle(.secondary)
-                Text("S'ouvre en tenant")
+                Text("Opens while holding")
                 Picker("", selection: Binding(get: { openingKey(of: p.label)?.label ?? "" },
                                               set: { setOpeningKey($0, for: p.label) })) {
-                    Text("Aucune touche").tag("")
+                    Text("No key").tag("")
                     ForEach(Key.allCases, id: \.rawValue) { Text($0.label).tag($0.label) }
                 }
                 .labelsHidden().frame(width: 170)
-                Text("dans le profil « \(model.config.profiles[profileIndex].name) »")
+                Text("in the profile \"\(model.config.profiles[profileIndex].name)\"")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
             }
@@ -416,16 +416,16 @@ struct SettingsView: View {
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.08)))
 
             HStack {
-                Text("Curseurs").font(.headline)
+                Text("Sliders").font(.headline)
                 Spacer()
-                Button { paramSearch = ""; showAddParam = true } label: { Label("Ajouter un curseur", systemImage: "plus.circle.fill") }
+                Button { paramSearch = ""; showAddParam = true } label: { Label("Add a slider", systemImage: "plus.circle.fill") }
                     .popover(isPresented: $showAddParam, arrowEdge: .bottom) { addParamPicker(panel: i, current: p) }
             }
             if p.params.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "slider.horizontal.3").font(.system(size: 28)).foregroundStyle(.secondary)
-                    Text("Aucun curseur").font(.headline)
-                    Text("Ajoute des curseurs Lightroom : exposition, teintes, mixage couleur…")
+                    Text("No slider").font(.headline)
+                    Text("Add Lightroom sliders: exposure, hues, color mixer…")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -437,12 +437,12 @@ struct SettingsView: View {
                             Text("\(n + 1)").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).frame(width: 18)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(d.name).font(.system(size: 13, weight: .medium))
-                                Text("\(d.id) · \(fmt(d.min)) à \(fmt(d.max))")
+                                Text("\(d.id) · \(fmt(d.min)) to \(fmt(d.max))")
                                     .font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Button { editPanels { $0[i].params.remove(at: n) } } label: { Image(systemName: "xmark.circle.fill") }
-                                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Retirer ce curseur")
+                                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Remove this slider")
                         }
                         .padding(.vertical, 2)
                     }
@@ -450,10 +450,10 @@ struct SettingsView: View {
                 }
                 .listStyle(.inset)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                Text("Glisse les lignes pour changer l'ordre.").font(.caption).foregroundStyle(.secondary)
+                Text("Drag the rows to change the order.").font(.caption).foregroundStyle(.secondary)
             }
             if model.config.panels != nil {
-                Button("Revenir aux panneaux par défaut") { model.edit { $0.panels = nil }; panelIndex = 0 }
+                Button("Back to the default panels") { model.edit { $0.panels = nil }; panelIndex = 0 }
                     .buttonStyle(.link).font(.caption)
             }
         }
@@ -465,7 +465,7 @@ struct SettingsView: View {
         let q = paramSearch.trimmingCharacters(in: .whitespaces).lowercased()
         let have = Set(p.params.map(\.id))
         return VStack(spacing: 0) {
-            TextField("Rechercher un curseur", text: $paramSearch)
+            TextField("Search a slider", text: $paramSearch)
                 .textFieldStyle(.roundedBorder).padding(10)
             Divider()
             ScrollView {
@@ -511,14 +511,14 @@ struct SettingsView: View {
             VStack(alignment: .leading) {
                 List(model.config.macros.keys.sorted(), id: \.self, selection: $macroName) { Text($0) }
                 HStack {
-                    Button("Nouvelle") {
+                    Button("New") {
                         var n = 1
                         while model.config.macros["macro\(n)"] != nil { n += 1 }
                         let name = "macro\(n)"
                         model.edit { $0.macros[name] = ["key:⌘C"] }
                         macroName = name
                     }
-                    Button("Supprimer") {
+                    Button("Delete") {
                         if let m = macroName { model.edit { $0.macros[m] = nil }; macroName = nil }
                     }.disabled(macroName == nil)
                 }
@@ -526,23 +526,23 @@ struct SettingsView: View {
             .frame(width: 200)
             VStack(alignment: .leading, spacing: 6) {
                 if let m = macroName, model.config.macros[m] != nil {
-                    Text("Une étape par ligne : key:⌘C · lr:rating 3 · wait:200 · text:Bonjour · open:https://… · macro:autre")
+                    Text("One step per line: key:⌘C · lr:rating 3 · wait:200 · text:Hello · open:https://… · macro:other")
                         .font(.caption).foregroundStyle(.secondary)
                     TextEditor(text: Binding(
                         get: { (model.config.macros[m] ?? []).joined(separator: "\n") },
                         set: { v in model.edit { $0.macros[m] = v.split(separator: "\n", omittingEmptySubsequences: true).map(String.init) } }))
                         .font(.system(size: 13, design: .monospaced))
                         .border(Color.gray.opacity(0.4))
-                    Text("Pour la lancer : mettez « macro:\(m) » sur une touche.").font(.caption).foregroundStyle(.secondary)
+                    Text("To run it: put \"macro:\(m)\" on a key.").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("Choisissez ou créez une macro.").foregroundStyle(.secondary)
+                    Text("Choose or create a macro.").foregroundStyle(.secondary)
                     Spacer()
                 }
             }
         }
     }
 
-    // MARK: Menus rapides
+    // MARK: Quick Menus
 
     @State private var menuName: String?
 
@@ -552,14 +552,14 @@ struct SettingsView: View {
             VStack(alignment: .leading) {
                 List(menus.keys.sorted(), id: \.self, selection: $menuName) { Text($0) }
                 HStack {
-                    Button("Nouveau") {
+                    Button("New") {
                         var n = 1
                         while menus["menu\(n)"] != nil { n += 1 }
                         let name = "menu\(n)"
-                        model.edit { $0.profiles[profileIndex].menus[name] = ["key:⌘C | Copier"] }
+                        model.edit { $0.profiles[profileIndex].menus[name] = ["key:⌘C | Copy"] }
                         menuName = name
                     }
-                    Button("Supprimer") {
+                    Button("Delete") {
                         if let m = menuName { model.edit { $0.profiles[profileIndex].menus[m] = nil }; menuName = nil }
                     }.disabled(menuName == nil)
                 }
@@ -567,92 +567,92 @@ struct SettingsView: View {
             .frame(width: 200)
             VStack(alignment: .leading, spacing: 6) {
                 if let m = menuName, menus[m] != nil {
-                    Text("Une entrée par ligne : action | libellé. « - » = séparateur.").font(.caption).foregroundStyle(.secondary)
+                    Text("One entry per line: action | label. \"-\" = separator.").font(.caption).foregroundStyle(.secondary)
                     TextEditor(text: Binding(
                         get: { (menus[m] ?? []).joined(separator: "\n") },
                         set: { v in model.edit { $0.profiles[profileIndex].menus[m] = v.split(separator: "\n", omittingEmptySubsequences: true).map(String.init) } }))
                         .font(.system(size: 13, design: .monospaced))
                         .border(Color.gray.opacity(0.4))
-                    Text("Pour l'ouvrir : mettez « menu:\(m) » sur une touche.").font(.caption).foregroundStyle(.secondary)
+                    Text("To open it: put \"menu:\(m)\" on a key.").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("Choisissez ou créez un menu (propre au profil « \(model.config.profiles[profileIndex].name) »).").foregroundStyle(.secondary)
+                    Text("Choose or create a menu (specific to the profile \"\(model.config.profiles[profileIndex].name)\").").foregroundStyle(.secondary)
                     Spacer()
                 }
             }
         }
     }
 
-    // MARK: Général
+    // MARK: General
 
     private var generalTab: some View {
         Form {
             Slider(value: Binding(get: { model.config.doubleDelay }, set: { v in model.edit { $0.doubleDelay = v } }), in: 0.15...0.6) {
-                Text("Double appui : \(Int(model.config.doubleDelay * 1000)) ms")
+                Text("Double press: \(Int(model.config.doubleDelay * 1000)) ms")
             }
             Slider(value: Binding(get: { model.config.longDelay }, set: { v in model.edit { $0.longDelay = v } }), in: 0.25...1.0) {
-                Text("Appui long : \(Int(model.config.longDelay * 1000)) ms")
+                Text("Long press: \(Int(model.config.longDelay * 1000)) ms")
             }
             Slider(value: Binding(get: { model.config.hideDelay }, set: { v in model.edit { $0.hideDelay = v } }), in: 0.5...6) {
-                Text("Le panneau se masque après : \(String(format: "%.1f", model.config.hideDelay)) s")
+                Text("The panel hides after: \(String(format: "%.1f", model.config.hideDelay)) s")
             }
-            Toggle("Préréglages : aperçu en direct pendant le parcours (sinon rien n'est appliqué avant la touche d'application)",
+            Toggle("Presets: live preview while browsing (otherwise nothing is applied before the apply key)",
                    isOn: Binding(get: { model.config.presetPreview }, set: { v in model.edit { $0.presetPreview = v } }))
-            Toggle("Le panneau flottant suit l'outil Lightroom (Masques : réglages locaux ; Recadrage : angle)",
+            Toggle("The floating panel follows the Lightroom tool (Masking: local settings; Crop: angle)",
                    isOn: Binding(get: { model.config.autoToolPanels }, set: { v in model.edit { $0.autoToolPanels = v } }))
-            Toggle("Passer à la photo suivante après une note, un drapeau ou un rejet",
+            Toggle("Move to the next photo after a rating, a flag or a reject",
                    isOn: Binding(get: { model.config.autoAdvance }, set: { v in model.edit { $0.autoAdvance = v } }))
-            Picker("Mixage HSL dans le panneau", selection: Binding(get: { model.config.hslLayout }, set: { v in model.edit { $0.hslLayout = v } })) {
-                Text("Par réglage : Teinte, Saturation, Luminance").tag("kind")
-                Text("Par couleur : Rouge, Orange, Jaune…").tag("color")
+            Picker("HSL mixer in the panel", selection: Binding(get: { model.config.hslLayout }, set: { v in model.edit { $0.hslLayout = v } })) {
+                Text("By setting: Hue, Saturation, Luminance").tag("kind")
+                Text("By color: Red, Orange, Yellow…").tag("color")
             }
             Slider(value: Binding(get: { model.config.panelScale }, set: { v in model.edit { $0.panelScale = (v * 20).rounded() / 20 } }), in: 0.6...1.2) {
-                Text("Taille des panneaux flottants : \(Int(model.config.panelScale * 100)) %")
+                Text("Floating panel size: \(Int(model.config.panelScale * 100)) %")
             }
-            Picker("Placement des panneaux", selection: Binding(get: { model.config.panelPlacement }, set: { v in model.edit { $0.panelPlacement = v } })) {
-                Text("À gauche de l'écran, déplaçables (la position est retenue)").tag("anchored")
-                Text("Près de la souris").tag("mouse")
+            Picker("Panel placement", selection: Binding(get: { model.config.panelPlacement }, set: { v in model.edit { $0.panelPlacement = v } })) {
+                Text("On the left of the screen, movable (the position is remembered)").tag("anchored")
+                Text("Near the mouse").tag("mouse")
             }
-            Button("Replacer les panneaux à leur place d'origine") { OverlayPanel<ToastView>.resetSavedPositions() }
-            Picker("Mini-HUD de la couche active", selection: Binding(get: { model.config.hudMode }, set: { v in model.edit { $0.hudMode = v } })) {
-                Text("Discret : au changement de couche et pouce tenu").tag("auto")
-                Text("Toujours affiché dans Lightroom").tag("always")
-                Text("Jamais").tag("off")
+            Button("Put the panels back in their original place") { OverlayPanel<ToastView>.resetSavedPositions() }
+            Picker("Active layer mini-HUD", selection: Binding(get: { model.config.hudMode }, set: { v in model.edit { $0.hudMode = v } })) {
+                Text("Discreet: on layer change and while the thumb is held").tag("auto")
+                Text("Always shown in Lightroom").tag("always")
+                Text("Never").tag("off")
             }
-            Toggle("Couper la liaison avec le Speed Editor quand aucune app avec un profil n'est ouverte",
+            Toggle("Disconnect from the Speed Editor when no app with a profile is open",
                    isOn: Binding(get: { model.config.sleepWhenIdle }, set: { v in model.edit { $0.sleepWhenIdle = v } }))
-            Toggle("Laisser le Speed Editor à DaVinci Resolve quand il est ouvert",
+            Toggle("Leave the Speed Editor to DaVinci Resolve when it is open",
                    isOn: Binding(get: { model.config.pauseWhenResolveRuns }, set: { v in model.edit { $0.pauseWhenResolveRuns = v } }))
-            Section("Disposition Lightroom") {
+            Section("Lightroom layout") {
                 ForEach(LightroomLayout.allCases, id: \.rawValue) { layout in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(layout.title).font(.system(size: 13, weight: .semibold))
                             Spacer()
-                            Button("Appliquer…") { applyLayout(layout) }
+                            Button("Apply…") { applyLayout(layout) }
                         }
                         Text(layout.detail).font(.caption).foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 3)
                 }
-                Text("Remplace les profils Lightroom ; une copie de ta configuration est gardée à côté du fichier.")
+                Text("Replaces the Lightroom profiles; a copy of your configuration is kept next to the file.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if !model.problems.isEmpty {
-                Section("Problèmes") { ForEach(model.problems, id: \.self) { Text($0).foregroundStyle(.orange) } }
+                Section("Problems") { ForEach(model.problems, id: \.self) { Text($0).foregroundStyle(.orange) } }
             }
         }
         .padding(20)
         .frame(maxWidth: 560)
     }
 
-    // MARK: Dispositions
+    // MARK: Layouts
 
     private func applyLayout(_ layout: LightroomLayout) {
         let alert = NSAlert()
-        alert.messageText = "Appliquer « \(layout.title) » ?"
-        alert.informativeText = "Les profils Lightroom actuels sont remplacés (une copie de la configuration est gardée). Pense à Enregistrer ensuite."
-        alert.addButton(withTitle: "Appliquer")
-        alert.addButton(withTitle: "Annuler")
+        alert.messageText = "Apply \"\(layout.title)\"?"
+        alert.informativeText = "The current Lightroom profiles are replaced (a copy of the configuration is kept). Remember to Save afterwards."
+        alert.addButton(withTitle: "Apply")
+        alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let url = AppDelegate.configURL
         if FileManager.default.fileExists(atPath: url.path) {
@@ -664,17 +664,17 @@ struct SettingsView: View {
         model.profile = 0
     }
 
-    // MARK: Profils
+    // MARK: Profiles
 
     private func addProfile() {
-        model.edit { c in c.profiles.append(Profile(name: "Nouveau profil")) }
+        model.edit { c in c.profiles.append(Profile(name: "New profile")) }
         model.profile = model.config.profiles.count - 1
     }
 
     private func exportProfiles(all: Bool) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = (all ? "Speed Toolbox profils" : model.config.profiles[profileIndex].name) + ".json"
+        panel.nameFieldStringValue = (all ? "Speed Toolbox profiles" : model.config.profiles[profileIndex].name) + ".json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let indices = all ? Array(model.config.profiles.indices) : [profileIndex]
         do { try model.config.exportBundle(profiles: indices).encoded().write(to: url, options: .atomic) }
@@ -697,7 +697,7 @@ struct SettingsView: View {
     private func duplicateProfile() {
         model.edit { c in
             var p = c.profiles[profileIndex]
-            p.name += " (copie)"
+            p.name += " (copy)"
             c.profiles.append(p)
         }
         model.profile = model.config.profiles.count - 1

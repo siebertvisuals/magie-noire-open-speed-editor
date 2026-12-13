@@ -1,8 +1,8 @@
-// speed-toolbox : l'app (jalons M2 et M3).
+// speed-toolbox: the app (milestones M2 and M3).
 //
-// Icône dans la barre de menus, Panneau flottant, Menu rapide, Carte des
-// touches et notifications, au-dessus des apps même en plein écran, sans leur
-// prendre le focus. Le comportement des touches vient du profil actif
+// Menu bar icon, Floating Panel, Quick Menu, Key Map
+// and notifications, above apps even in full screen, without taking
+// their focus. The keys' behavior comes from the active profile
 // (~/Library/Application Support/SpeedToolbox/config.json).
 
 import AppKit
@@ -15,8 +15,8 @@ import ToolboxCore
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let start = Date()
-/// Code de la touche qui produit cette lettre dans la disposition du clavier actuelle
-/// (AZERTY : Z n'est pas à la même place qu'en QWERTY, et Cmd+W ou Cmd+Q ne doivent jamais partir par erreur).
+/// Code of the key that produces this letter in the current keyboard layout
+/// (AZERTY: Z is not in the same place as in QWERTY, and Cmd+W or Cmd+Q must never be sent by mistake).
 func keyCodeForLetter(_ letter: Character) -> CGKeyCode? {
     guard let src = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
           let raw = TISGetInputSourceProperty(src, kTISPropertyUnicodeKeyLayoutData) else { return nil }
@@ -55,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let popover = NSPopover()
     var lastBattery: Int?
 
-    var deviceText = "Speed Editor : non connecté"
+    var deviceText = "Speed Editor: not connected"
     var battery: (charging: Bool, level: Int)?
     var configProblems: [String] = []
 
@@ -119,7 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 if FileManager.default.fileExists(atPath: path) {
                     NSWorkspace.shared.open(URL(fileURLWithPath: path))
                 } else {
-                    // « Safari », « Photoshop »… : le nom d'une app.
+                    // "Safari", "Photoshop"…: an app's name.
                     let p = Process()
                     p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
                     p.arguments = ["-a", target]
@@ -129,11 +129,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         engine.onFavoritesChange = { [weak self] _ in self?.saveFavorites() }
         engine.runLightroomMenu = { LightroomMenus.press($0) }
-        // Aperçu des préréglages : Cmd+Z défait l'aperçu (une seule transaction). Seulement si
-        // Lightroom est l'app au premier plan, pour ne jamais défaire autre chose ailleurs.
+        // Preset preview: Cmd+Z undoes the preview (a single transaction). Only if
+        // Lightroom is the frontmost app, to never undo anything else elsewhere.
         engine.undoLightroomEdit = { done in
             guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Config.lightroomBundleID else {
-                log("Aperçu : Lightroom n'est pas au premier plan, annulation ignorée")
+                log("Preview: Lightroom is not frontmost, undo ignored")
                 done(); return
             }
             let src = CGEventSource(stateID: .combinedSessionState)
@@ -150,19 +150,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         engine.isPanelShown = { [weak self] in self?.panel.isShown ?? false }
         engine.onOverlayChange = { [weak self] in self?.overlaysChanged() }
         poster.onMissingPermission = { [weak self] in
-            self?.showToast("Autorisez l'accessibilité pour les raccourcis (Réglages Système)")
+            self?.showToast("Allow accessibility for shortcuts (System Settings)")
         }
 
         link.onConnectionChange = { [weak self] up in
-            log(up ? "Lightroom : plugin connecté." : "Lightroom : en attente du plugin.")
+            log(up ? "Lightroom: plugin connected." : "Lightroom: waiting for the plugin.")
             self?.engine.panel.connectionChanged(up)
             self?.refreshMenu()
         }
         link.onMessage = { [weak self] msg in
             guard let self else { return }
             switch msg {
-            case .error(let e): log("Lightroom : erreur \(e)")
-            case .module(let m): log("Lightroom : module \(m)")
+            case .error(let e): log("Lightroom: error \(e)")
+            case .module(let m): log("Lightroom: module \(m)")
             case .check(let f, let u, let miss): showCheckResult(found: f, untested: u, missing: miss)
             case .presetNames(let n): ActionLibrarySource.shared.presetNames = n
             default: break
@@ -174,8 +174,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         session.onEvent = { [weak self] e in self?.handle(e) }
         transport.onConnect = { [weak self] t in
             self?.authAttempts = 0
-            self?.deviceText = "Speed Editor : connecté (\(t.transportName ?? "?"))"
-            log("Speed Editor connecté via \(t.transportName ?? "?").")
+            self?.deviceText = "Speed Editor: connected (\(t.transportName ?? "?"))"
+            log("Speed Editor connected via \(t.transportName ?? "?").")
             self?.authenticate()
             self?.refreshMenu()
         }
@@ -184,13 +184,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             reauthTimer?.invalidate()
             session.forgetHeldKeys()
             ledsReady = false
-            deviceText = "Speed Editor : non connecté"
+            deviceText = "Speed Editor: not connected"
             battery = nil
-            log("Speed Editor déconnecté.")
+            log("Speed Editor disconnected.")
             refreshMenu()
         }
 
-        // Toutes les 16 ms : crans de molette groupés, appuis longs et doubles.
+        // Every 16 ms: grouped wheel notches, long and double presses.
         Timer.scheduledTimer(withTimeInterval: 0.016, repeats: true) { [weak self] _ in
             guard let self else { return }
             engine.tick(at: ProcessInfo.processInfo.systemUptime)
@@ -208,14 +208,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ws.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
             let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             if app?.bundleIdentifier == resolveBundleID { self?.resolveChanged(running: true) }
-            // La liste des apps ouvertes n'inclut pas encore l'app qui démarre : on l'ajoute à la main.
+            // The list of open apps does not include the app that is starting yet: we add it by hand.
             if let id = app?.bundleIdentifier { self?.runningAppsChanged(adding: id) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.runningAppsChanged() }
         }
         ws.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
             let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             if app?.bundleIdentifier == resolveBundleID { self?.resolveChanged(running: false) }
-            // La liste des apps ouvertes n'est pas encore à jour dans la notification.
+            // The list of open apps is not up to date in the notification yet.
             DispatchQueue.main.async { self?.runningAppsChanged() }
         }
 
@@ -225,8 +225,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         pausedForResolve = resolveRuns && engine.config.pauseWhenResolveRuns
         runningAppsChanged()
         link.start()
-        if !poster.trusted { log("Raccourcis et défilement : autorisation « Accessibilité » requise.") }
-        log("Speed Toolbox lancé. Profil : \(engine.profile.name). Tenir FULL VIEW = carte des touches.")
+        if !poster.trusted { log("Shortcuts and scrolling: \"Accessibility\" permission required.") }
+        log("Speed Toolbox started. Profile: \(engine.profile.name). Hold FULL VIEW = key map.")
     }
 
     func applicationWillTerminate(_ note: Notification) {
@@ -242,21 +242,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if FileManager.default.fileExists(atPath: url.path) {
             do {
                 config = try Config.load(from: url)
-                log("Configuration lue : \(url.path)")
+                log("Configuration read: \(url.path)")
             } catch {
-                log("Configuration illisible, réglages par défaut utilisés : \(error)")
-                showToast("Configuration illisible : réglages par défaut")
+                log("Unreadable configuration, default settings used: \(error)")
+                showToast("Unreadable configuration: default settings")
             }
         } else {
             do {
                 try Config.defaults.save(to: url)
-                log("Configuration par défaut écrite : \(url.path)")
+                log("Default configuration written: \(url.path)")
             } catch {
-                log("Impossible d'écrire la configuration : \(error)")
+                log("Unable to write the configuration: \(error)")
             }
         }
         configProblems = config.problems()
-        for p in configProblems { log("Configuration : \(p)") }
+        for p in configProblems { log("Configuration: \(p)") }
         engine.apply(config)
         PanelScale.shared.k = CGFloat(min(max(config.panelScale, 0.5), 1.2))
         overlayPlacementMode = config.panelPlacement
@@ -265,12 +265,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func saveFavorites() {
-        do { try engine.config.save(to: Self.configURL) } catch { log("Favoris non enregistrés : \(error)") }
+        do { try engine.config.save(to: Self.configURL) } catch { log("Favorites not saved: \(error)") }
     }
 
     @objc func reloadConfig() {
         loadConfig()
-        showToast(configProblems.isEmpty ? "Configuration rechargée" : "Configuration : \(configProblems.count) problème(s), voir le terminal")
+        showToast(configProblems.isEmpty ? "Configuration reloaded" : "Configuration: \(configProblems.count) problem(s), see the terminal")
     }
 
     @objc func openSettings() {
@@ -281,9 +281,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 try config.save(to: Self.configURL)
                 loadConfig()
                 settingsModel.load(engine.config)
-                showToast(configProblems.isEmpty ? "Réglages enregistrés" : "Réglages enregistrés : \(configProblems.count) problème(s)")
+                showToast(configProblems.isEmpty ? "Settings saved" : "Settings saved: \(configProblems.count) problem(s)")
             } catch {
-                showToast("Enregistrement impossible : \(error.localizedDescription)")
+                showToast("Unable to save: \(error.localizedDescription)")
             }
         }
         engine.onSuspendedKey = { [weak self] key in
@@ -292,7 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if settingsWindow == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 840),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            w.title = "Speed Toolbox : réglages"
+            w.title = "Speed Toolbox: settings"
             w.contentView = NSHostingView(rootView: SettingsView(model: settingsModel))
             w.isReleasedWhenClosed = false
             w.delegate = self
@@ -310,13 +310,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func addDefaults() {
         let (merged, added) = engine.config.addingMissingDefaults()
-        guard added > 0 else { showToast("Rien à ajouter : tout est déjà là"); return }
+        guard added > 0 else { showToast("Nothing to add: everything is already there"); return }
         do {
             try merged.save(to: Self.configURL)
             loadConfig()
-            showToast("\(added) réglage(s) par défaut ajouté(s)")
+            showToast("\(added) default setting(s) added")
         } catch {
-            showToast("Enregistrement impossible : \(error.localizedDescription)")
+            showToast("Unable to save: \(error.localizedDescription)")
         }
     }
 
@@ -324,9 +324,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         do {
             if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
             else { try SMAppService.mainApp.register() }
-            showToast(SMAppService.mainApp.status == .enabled ? "Démarrage automatique activé" : "Démarrage automatique désactivé")
+            showToast(SMAppService.mainApp.status == .enabled ? "Launch at login enabled" : "Launch at login disabled")
         } catch {
-            showToast("Démarrage automatique impossible : \(error.localizedDescription)")
+            showToast("Launch at login failed: \(error.localizedDescription)")
         }
         refreshMenu()
     }
@@ -349,32 +349,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         refreshMenu()
     }
 
-    /// DaVinci Resolve veut l'appareil pour lui : on le lui laisse.
+    /// DaVinci Resolve wants the device for itself: we leave it to it.
     func resolveChanged(running: Bool) {
         guard engine.config.pauseWhenResolveRuns else { return }
         if running != pausedForResolve {
             pausedForResolve = running
-            log(running ? "DaVinci Resolve est ouvert : Speed Toolbox libère l'appareil."
-                        : "DaVinci Resolve fermé : Speed Toolbox reprend l'appareil.")
-            if running { showToast("Speed Editor laissé à DaVinci Resolve") }
+            log(running ? "DaVinci Resolve is open: Speed Toolbox releases the device."
+                        : "DaVinci Resolve closed: Speed Toolbox takes the device back.")
+            if running { showToast("Speed Editor left to DaVinci Resolve") }
         }
         updateDevicePower()
     }
 
-    /// Apps ouvertes (pas seulement au premier plan) : sert à la veille complète.
+    /// Open apps (not only the frontmost): used for full sleep.
     func runningAppsChanged(adding extra: String? = nil) {
         var ids = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         if let extra { ids.insert(extra) }
         let was = engine.asleep
         engine.setRunningApps(ids)
-        if was != engine.asleep { log("Veille : \(engine.asleep ? "oui" : "non") (apps ouvertes avec profil : \(ids.intersection(Set(engine.config.profiles.flatMap(\.apps))).sorted()))") }
+        if was != engine.asleep { log("Sleep: \(engine.asleep ? "yes" : "no") (open apps with a profile: \(ids.intersection(Set(engine.config.profiles.flatMap(\.apps))).sorted()))") }
         updateDevicePower()
     }
 
-    /// Libère ou reprend la liaison avec l'appareil : Resolve ouvert, ou veille complète.
+    /// Releases or resumes the link with the device: Resolve open, or full sleep.
     func updateDevicePower() {
         let release = pausedForResolve || engine.asleep
-        log("Liaison : libérer=\(release) (resolve=\(pausedForResolve), veille=\(engine.asleep)) actif=\(transportOn) connecté=\(transport.isConnected)")
+        log("Link: release=\(release) (resolve=\(pausedForResolve), sleep=\(engine.asleep)) active=\(transportOn) connected=\(transport.isConnected)")
         if release && transportOn {
             transportOn = false
             reauthTimer?.invalidate()
@@ -383,24 +383,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             session.forgetHeldKeys()
             ledsReady = false
             battery = nil
-            if !pausedForResolve { log("Aucune app avec un profil n'est ouverte : Speed Toolbox libère l'appareil (veille).") }
+            if !pausedForResolve { log("No app with a profile is open: Speed Toolbox releases the device (sleep).") }
         } else if !release && !transportOn {
             transportOn = true
-            log("Reprise de l'appareil.")
+            log("Resuming the device.")
             if transportStarted { transport.resume() } else { transportStarted = true; _ = transport.start(on: .main) }
-            // Si l'appareil n'est pas revenu au bout de 3 s, on rouvre la liaison.
+            // If the device has not come back after 3 s, we reopen the link.
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
                 guard let self, transportOn, !transport.isConnected else { return }
-                log("Appareil absent après la reprise : nouvel essai.")
+                log("Device absent after resuming: trying again.")
                 transport.resume()
             }
         }
-        deviceText = pausedForResolve ? "Speed Editor : laissé à DaVinci Resolve"
-            : engine.asleep ? "Speed Editor : en veille" : (transport.isConnected ? deviceText : "Speed Editor : non connecté")
+        deviceText = pausedForResolve ? "Speed Editor: left to DaVinci Resolve"
+            : engine.asleep ? "Speed Editor: asleep" : (transport.isConnected ? deviceText : "Speed Editor: not connected")
         refreshMenu()
     }
 
-    // MARK: Appareil
+    // MARK: Device
 
     var authAttempts = 0
 
@@ -414,16 +414,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             updateJogLEDs()
             skipFirstJog = true
             stepper.reset()
-            log("Speed Editor prêt.")
+            log("Speed Editor ready.")
             authAttempts = 0
             reauthTimer?.invalidate()
             reauthTimer = Timer.scheduledTimer(withTimeInterval: max(30, timeout * 0.8), repeats: false) { [weak self] _ in
                 self?.authenticate()
             }
         } catch {
-            // En Bluetooth, la première tentative échoue parfois juste après la connexion.
+            // Over Bluetooth, the first attempt sometimes fails right after connecting.
             authAttempts += 1
-            log("Speed Editor : échec de l'authentification (essai \(authAttempts)) : \(error)")
+            log("Speed Editor: authentication failed (attempt \(authAttempts)): \(error)")
             reauthTimer?.invalidate()
             if authAttempts < 4 && transport.isConnected {
                 reauthTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
@@ -442,7 +442,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .keyDown(let code):
             guard let k = Key(rawValue: code) else { return }
             stepper.reset()
-            log("touche \(k.label) · profil \(engine.profile.name)")
+            log("key \(k.label) · profile \(engine.profile.name)")
             engine.keyDown(k, at: now)
         case .keyUp(let code):
             guard let k = Key(rawValue: code) else { return }
@@ -474,7 +474,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     // MARK: Affichages
 
-    /// Quand la souris bouge au-dessus du panneau, la ligne survolée devient le curseur réglé.
+    /// When the mouse moves over the panel, the hovered row becomes the adjusted slider.
     func hoverTick() {
         let m = NSEvent.mouseLocation
         guard m != lastMouse else { return }
@@ -519,7 +519,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func panelActivity() {
-        if engine.fullPanel { return }   // le panneau complet remplace le petit panneau
+        if engine.fullPanel { return }   // the full panel replaces the small panel
         DispatchQueue.main.async { [self] in
             if panel.isShown { panel.relayout() } else { panel.show(.nearMouse) }
             armHideTimer()
@@ -585,9 +585,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    // MARK: LED, mini-HUD, saisie, vérification
+    // MARK: LEDs, mini-HUD, entry, check
 
-    /// Allume les LED des touches tenues, de la couche Maj et de l'avance auto.
+    /// Lights the LEDs of held keys, of the Shift layer and of auto-advance.
     func syncLEDs() {
         guard ledsReady, transport.isConnected else { return }
         var want = LEDs()
@@ -630,24 +630,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func checkParams() {
-        guard engine.panel.connected else { showToast("Lightroom : plugin non connecté"); return }
-        guard engine.panel.inDevelop else { showToast("Passez en Développement pour vérifier les réglages"); return }
+        guard engine.panel.connected else { showToast("Lightroom: plugin not connected"); return }
+        guard engine.panel.inDevelop else { showToast("Switch to Develop to check the settings"); return }
         var ids: [String] = []
         for (_, params) in Catalog.known { for p in params where !ids.contains(p.id) { ids.append(p.id) } }
         for g in Catalog.masking { for p in g.params where !ids.contains(p.id) { ids.append(p.id) } }
         for w in Engine.GradeEditor.wheels { for id in [w.hue, w.sat, w.lum] where !ids.contains(id) { ids.append(id) } }
         _ = link.send(.check(ids))
-        showToast("Vérification des réglages…")
+        showToast("Checking the settings…")
     }
 
     func showCheckResult(found: Int, untested: Int, missing: [String]) {
-        log("Vérification : \(found) trouvés, \(untested) locaux non testés, introuvables : \(missing.joined(separator: ", "))")
+        log("Check: \(found) found, \(untested) local not tested, not found: \(missing.joined(separator: ", "))")
         DispatchQueue.main.async {
             let alert = NSAlert()
-            alert.messageText = missing.isEmpty ? "Tous les réglages répondent" : "\(missing.count) réglage(s) introuvable(s)"
-            var info = "\(found) réglages trouvés dans cette version de Lightroom."
-            if !missing.isEmpty { info += "\n\nIntrouvables :\n" + missing.joined(separator: "\n") }
-            if untested > 0 { info += "\n\n\(untested) réglages de masque non testés : ouvrez l'outil Masques avec un masque sélectionné, puis relancez la vérification." }
+            alert.messageText = missing.isEmpty ? "All settings respond" : "\(missing.count) setting(s) not found"
+            var info = "\(found) settings found in this version of Lightroom."
+            if !missing.isEmpty { info += "\n\nNot found:\n" + missing.joined(separator: "\n") }
+            if untested > 0 { info += "\n\n\(untested) mask settings not tested: open the Masking tool with a mask selected, then run the check again." }
             alert.informativeText = info
             alert.runModal()
         }

@@ -1,12 +1,12 @@
-// Le protocole HID du Speed Editor : identifiants, touches, LED, rapports.
-// Faits d'interopérabilité (voir NOTICE.md) ; code écrit de zéro.
+// The Speed Editor HID protocol: identifiers, keys, LEDs, reports.
+// Interoperability facts (see NOTICE.md); code written from scratch.
 
 public enum SpeedEditorIDs {
     public static let vendorID = 0x1EDB
     public static let productID = 0xDA0E
 }
 
-/// Une touche, par le code que l'appareil envoie.
+/// A key, by the code the device sends.
 public enum Key: UInt16, CaseIterable, Sendable {
     case smartInsert = 0x01, append = 0x02, rippleOverwrite = 0x03, closeUp = 0x04
     case placeOnTop = 0x05, sourceOverwrite = 0x06
@@ -22,7 +22,7 @@ public enum Key: UInt16, CaseIterable, Sendable {
     case cam6 = 0x38, cam7 = 0x39, cam8 = 0x3A, cam9 = 0x3B
     case stopPlay = 0x3C
 
-    /// Le texte imprimé sur la touche.
+    /// The text printed on the key.
     public var label: String {
         switch self {
         case .smartInsert: "SMART INSRT"
@@ -71,7 +71,7 @@ public enum Key: UInt16, CaseIterable, Sendable {
         }
     }
 
-    /// La LED de la touche, si elle en a une.
+    /// The key's LED, if it has one.
     public var led: LEDs? {
         switch self {
         case .closeUp: .closeUp
@@ -96,7 +96,7 @@ public enum Key: UInt16, CaseIterable, Sendable {
         }
     }
 
-    /// La LED de mode molette de la touche (SHTL, JOG, SCRL).
+    /// The key's wheel-mode LED (SHTL, JOG, SCRL).
     public var jogLED: JogLEDs? {
         switch self {
         case .shuttle: .shuttle
@@ -107,7 +107,7 @@ public enum Key: UInt16, CaseIterable, Sendable {
     }
 }
 
-/// Les LED des touches (rapport de sortie 2).
+/// The key LEDs (output report 2).
 public struct LEDs: OptionSet, Sendable, Hashable {
     public let rawValue: UInt32
     public init(rawValue: UInt32) { self.rawValue = rawValue }
@@ -132,7 +132,7 @@ public struct LEDs: OptionSet, Sendable, Hashable {
     public static let audioOnly = LEDs(rawValue: 1 << 17)
 }
 
-/// Les LED des touches de mode molette (rapport de sortie 4).
+/// The wheel-mode key LEDs (output report 4).
 public struct JogLEDs: OptionSet, Sendable, Hashable {
     public let rawValue: UInt8
     public init(rawValue: UInt8) { self.rawValue = rawValue }
@@ -142,20 +142,20 @@ public struct JogLEDs: OptionSet, Sendable, Hashable {
     public static let scroll = JogLEDs(rawValue: 1 << 2)
 }
 
-/// Ce que la molette envoie (rapport de sortie 3 pour le choisir).
+/// What the wheel sends (output report 3 selects it).
 public enum JogMode: UInt8, Sendable {
-    /// Écart depuis le rapport précédent.
+    /// Difference since the previous report.
     case relative = 0
-    /// Position depuis le réglage du mode, environ -4096...4096 par demi-tour.
+    /// Position since the mode was set, about -4096...4096 per half turn.
     case absolute = 1
     case relativeAlt = 2
-    /// Comme `absolute`, avec une petite zone morte autour de zéro.
+    /// Like `absolute`, with a small dead zone around zero.
     case absoluteDeadZero = 3
 }
 
-/// Un rapport d'entrée décodé.
+/// A decoded input report.
 public enum InputReport: Equatable, Sendable {
-    /// Les codes des touches enfoncées (au plus 6), dans l'ordre de l'appareil.
+    /// Codes of the keys held down (at most 6), in the device's order.
     case keys([UInt16])
     case jog(mode: UInt8, value: Int32)
     case battery(charging: Bool, level: Int)
@@ -177,19 +177,19 @@ public enum InputReport: Equatable, Sendable {
     }
 }
 
-/// Les rapports que l'app envoie.
+/// The reports the app sends.
 public enum OutputReport {
     public static func leds(_ leds: LEDs) -> [UInt8] { [2] + le32Bytes(leds.rawValue) }
     public static func jogLEDs(_ leds: JogLEDs) -> [UInt8] { [4, leds.rawValue] }
     public static func jogMode(_ mode: JogMode) -> [UInt8] { [3, mode.rawValue, 0, 0, 0, 0, 255] }
 }
 
-/// Les rapports de fonctionnalité de l'authentification (ID 6, 10 octets).
+/// The authentication feature reports (ID 6, 10 bytes).
 public enum AuthReport {
     public static let id: UInt8 = 6
     public static let length = 10
     public static let reset: [UInt8] = [6, 0] + [UInt8](repeating: 0, count: 8)
-    /// Notre défi à l'appareil : on ne vérifie pas l'appareil, donc zéro.
+    /// Our challenge to the device: we do not verify the device, so zero.
     public static let hostChallenge: [UInt8] = [6, 1] + [UInt8](repeating: 0, count: 8)
     public static func hostResponse(_ r: UInt64) -> [UInt8] { [6, 3] + le64Bytes(r) }
 }

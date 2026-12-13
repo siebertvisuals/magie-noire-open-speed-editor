@@ -1,11 +1,11 @@
-/// Transforme les valeurs brutes de la molette (mode relatif) en pas entiers.
+/// Turns the wheel's raw values (relative mode) into whole steps.
 ///
-/// Mesures sur l'appareil (README) : un tour ≈ 1,47 million d'unités, par
-/// incréments de 360 ; en tournant lentement, des pas isolés partent dans
-/// l'autre sens. Le stepper ignore un changement de sens tant qu'il n'a pas
-/// cumulé `reverseThreshold` unités dans le nouveau sens.
+/// Device measurements (README): one turn ≈ 1.47 million units, in
+/// increments of 360; when turning slowly, isolated steps go in
+/// the other direction. The stepper ignores a change of direction until it has
+/// accumulated `reverseThreshold` units in the new direction.
 public struct WheelStepper: Sendable {
-    /// Un tour mesuré, en unités brutes.
+    /// One measured turn, in raw units.
     public static let unitsPerTurn: Int64 = 1_470_000
 
     public var unitsPerStep: Int64
@@ -15,13 +15,13 @@ public struct WheelStepper: Sendable {
     private var direction: Int64 = 0
     private var pendingReverse: Int64 = 0
 
-    /// `stepsPerTurn` : combien de pas donne un tour complet.
+    /// `stepsPerTurn`: how many steps a full turn gives.
     public init(stepsPerTurn: Int = 64, reverseThreshold: Int64 = 3 * 360) {
         unitsPerStep = max(1, Self.unitsPerTurn / Int64(max(1, stepsPerTurn)))
         self.reverseThreshold = reverseThreshold
     }
 
-    /// Ajoute un rapport ; renvoie le nombre de pas entiers à appliquer (signé).
+    /// Adds a report; returns the number of whole steps to apply (signed).
     public mutating func feed(_ raw: Int32) -> Int {
         var value = Int64(raw)
         guard value != 0 else { return 0 }
@@ -37,12 +37,12 @@ public struct WheelStepper: Sendable {
         direction = sign
 
         remainder += value
-        let steps = remainder / unitsPerStep // tronque vers zéro
+        let steps = remainder / unitsPerStep // truncates toward zero
         remainder -= steps * unitsPerStep
         return Int(steps)
     }
 
-    /// Oublie l'état (après un changement de mode ou de réglage).
+    /// Forgets the state (after a mode or setting change).
     public mutating func reset() {
         remainder = 0
         direction = 0

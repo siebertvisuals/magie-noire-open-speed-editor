@@ -3,7 +3,7 @@ import Testing
 
 @Test func oneMeasuredTurnGivesTheRequestedSteps() {
     var s = WheelStepper(stepsPerTurn: 64)
-    // Un tour lent mesuré : +1 474 806 en rapports d'environ 4 680.
+    // A measured slow turn: +1,474,806 in reports of about 4,680.
     var total = 0
     var left: Int64 = 1_474_806
     while left > 0 {

@@ -1,8 +1,8 @@
 import SpeedEditorKit
 import SwiftUI
 
-/// Disposition du Speed Editor, relevée sur la photo de l'appareil
-/// (coordonnées en pixels de la photo, origine au coin du boîtier).
+/// Speed Editor layout, measured from a photo of the device
+/// (coordinates in photo pixels, origin at the corner of the case).
 enum SpeedEditorGeometry {
     static let size = CGSize(width: 1146, height: 732)
     static let origin = CGPoint(x: 160, y: 130)
@@ -43,8 +43,8 @@ enum SpeedEditorGeometry {
     }
 }
 
-/// Le boîtier du Speed Editor, touches à leur place. `cap` dessine chaque touche
-/// dans le rectangle qui lui revient ; `wheel` se pose au centre de la molette.
+/// The Speed Editor case, keys in place. `cap` draws each key
+/// in its rectangle; `wheel` sits at the center of the jog wheel.
 struct SpeedEditorLayout<Cap: View, Wheel: View>: View {
     let scale: CGFloat
     let cap: (Key, CGSize) -> Cap
@@ -82,8 +82,8 @@ struct SpeedEditorLayout<Cap: View, Wheel: View>: View {
     }
 }
 
-/// Une touche : son nom en petit, l'action en blanc, puis en jaune dessous
-/// ce qu'elle fait en double appui, appui long ou tenue.
+/// A key: its name in small type, the action in white, then in yellow below
+/// what it does on double press, long press or while held.
 struct KeyCap: View {
     let key: Key
     let size: CGSize
@@ -91,7 +91,7 @@ struct KeyCap: View {
     var extra: String?
     var hold = false
     var selected = false
-    /// Agrandissement du texte (la carte plein écran).
+    /// Text magnification (the full-screen key map).
     var zoom: CGFloat = 1
 
     var body: some View {

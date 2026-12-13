@@ -3,53 +3,53 @@ import Observation
 import LightroomKit
 import SpeedEditorKit
 
-/// Le cerveau de l'app : profil actif, types d'appui, combinaisons, rôles de
-/// la molette, Menu rapide, Carte des touches. Le Panneau flottant est délégué
-/// à `ToolboxController`. Aucun affichage ni matériel ici (testable).
+/// The app's brain: active profile, press types, combinations, wheel roles,
+/// Quick Menu, Key Map. The Floating Panel is delegated
+/// to `ToolboxController`. No display or hardware here (testable).
 @Observable
 public final class Engine {
     public struct MenuItem: Equatable, Sendable {
-        public let spec: ActionSpec?   // nil = séparateur
+        public let spec: ActionSpec?   // nil = separator
         public var isSeparator: Bool { spec == nil }
     }
 
-    /// Parcours des préréglages Lightroom : la molette change l'aperçu en direct.
+    /// Lightroom preset browser: the wheel changes the live preview.
     public struct PresetBrowser: Equatable, Sendable {
         public var names: [String]
-        /// 0 = réglages actuels (aucun préréglage), n = n-ième préréglage.
+        /// 0 = current settings (no preset), n = n-th preset.
         public var highlight: Int
         public var loading: Bool
         public let opener: Key?
-        /// Touche qui applique le préréglage en surbrillance (selon le profil).
+        /// Key that applies the highlighted preset (depending on the profile).
         public let applyKey: Key?
-        /// Aperçu en direct : la molette applique chaque préréglage (annulable).
+        /// Live preview: the wheel applies each preset (undoable).
         public let preview: Bool
-        /// Favoris (« dossier · nom »), et seulement eux dans la liste si `onlyFavorites`.
+        /// Favorites ("folder · name"), and only those in the list if `onlyFavorites`.
         public var favorites: Set<String> = []
         public var onlyFavorites = false
-        /// Numéros (dans la liste de Lightroom) des préréglages affichés.
+        /// Numbers (in Lightroom's list) of the presets shown.
         public var shown: [Int] { onlyFavorites ? names.indices.filter { favorites.contains(names[$0]) } : Array(names.indices) }
         public var count: Int { shown.count }
-        public var rows: [String] { ["Réglages actuels"] + shown.map { names[$0] } }
-        /// Numéro à envoyer au plugin pour une ligne : 0 = réglages d'origine, n = n-ième de la liste de Lightroom.
+        public var rows: [String] { ["Current settings"] + shown.map { names[$0] } }
+        /// Number to send to the plugin for a row: 0 = original settings, n = n-th of Lightroom's list.
         public func listIndex(_ row: Int) -> Int { row <= 0 || row > shown.count ? 0 : shown[row - 1] + 1 }
-        /// Nom du préréglage en surbrillance (nil pour « Réglages actuels »).
+        /// Name of the highlighted preset (nil for "Current settings").
         public var highlightedName: String? { highlight > 0 && highlight <= shown.count ? names[shown[highlight - 1]] : nil }
     }
 
-    /// Mode composition : la molette règle le cadre (angle, déplacement, zoom) ; les touches CAM
-    /// choisissent la ligne, et trois lignes sont des actions (cadre d'origine, photo précédente, suivante).
+    /// Composition mode: the wheel adjusts the frame (angle, move, zoom); the CAM keys
+    /// choose the row, and three rows are actions (original frame, previous photo, next).
     public struct Compose: Equatable, Sendable {
-        public static let rows = ["Angle", "Déplacement vertical", "Déplacement horizontal", "Zoom et recadrage",
-                                  "Réinitialiser le cadre", "Photo précédente", "Photo suivante"]
+        public static let rows = ["Angle", "Vertical move", "Horizontal move", "Zoom and crop",
+                                  "Reset frame", "Previous photo", "Next photo"]
         public static let ids = ["CropAngle", "CropLeft", "CropRight", "CropTop", "CropBottom"]
         public var selected = 0
         public let opener: Key?
-        /// Cadre d'origine, pour ESC.
+        /// Original frame, for ESC.
         public var originals: [String: Double] = [:]
     }
 
-    /// Courbe des tonalités en cours d'édition : la molette déplace le point choisi.
+    /// Tone curve being edited: the wheel moves the chosen point.
     public struct CurveEditor: Equatable, Sendable {
         public static let channels = ["rgb", "red", "green", "blue"]
         public var channel = "rgb"
@@ -57,22 +57,22 @@ public final class Engine {
         public var selected = 0
         public var loading = true
         public let opener: Key?
-        /// Courbes lues à l'ouverture, pour revenir en arrière (ESC).
+        /// Curves read at opening, to go back (ESC).
         public var originals: [String: [CurvePoint]] = [:]
-        /// Canaux modifiés depuis l'ouverture.
+        /// Channels modified since opening.
         public var edited: Set<String> = []
 
         public var channelLabel: String {
             switch channel {
-            case "red": "Rouge"
-            case "green": "Vert"
-            case "blue": "Bleu"
-            default: "RVB"
+            case "red": "Red"
+            case "green": "Green"
+            case "blue": "Blue"
+            default: "RGB"
             }
         }
     }
 
-    /// Roues d'étalonnage : une roue choisie, la molette règle sa teinte, sa saturation ou sa luminance.
+    /// Grading wheels: one wheel chosen, the wheel adjusts its hue, saturation or luminance.
     public struct GradeEditor: Equatable, Sendable {
         public struct Wheel: Equatable, Sendable {
             public let name: String
@@ -81,13 +81,13 @@ public final class Engine {
             public let lum: String
         }
         public static let wheels = [
-            Wheel(name: "Ombres", hue: "SplitToningShadowHue", sat: "SplitToningShadowSaturation", lum: "ColorGradeShadowLum"),
-            Wheel(name: "Tons moyens", hue: "ColorGradeMidtoneHue", sat: "ColorGradeMidtoneSat", lum: "ColorGradeMidtoneLum"),
-            Wheel(name: "Hautes lumières", hue: "SplitToningHighlightHue", sat: "SplitToningHighlightSaturation", lum: "ColorGradeHighlightLum"),
+            Wheel(name: "Shadows", hue: "SplitToningShadowHue", sat: "SplitToningShadowSaturation", lum: "ColorGradeShadowLum"),
+            Wheel(name: "Midtones", hue: "ColorGradeMidtoneHue", sat: "ColorGradeMidtoneSat", lum: "ColorGradeMidtoneLum"),
+            Wheel(name: "Highlights", hue: "SplitToningHighlightHue", sat: "SplitToningHighlightSaturation", lum: "ColorGradeHighlightLum"),
             Wheel(name: "Global", hue: "ColorGradeGlobalHue", sat: "ColorGradeGlobalSat", lum: "ColorGradeGlobalLum"),
         ]
-        /// Teinte (0…360°) et saturation (0…100) d'un point de la roue : `dx`, `dy` depuis le centre, `radius` en points.
-        /// La teinte part de la droite et tourne dans le sens des aiguilles d'une montre (y vers le bas).
+        /// Hue (0…360°) and saturation (0…100) of a point on the wheel: `dx`, `dy` from the center, `radius` in points.
+        /// Hue starts at the right and turns clockwise (y pointing down).
         public static func hueSat(dx: Double, dy: Double, radius: Double) -> (hue: Double, sat: Double) {
             var deg = atan2(dy, dx) * 180 / .pi
             if deg < 0 { deg += 360 }
@@ -96,7 +96,7 @@ public final class Engine {
         }
         public var selected = 1
         public let opener: Key?
-        /// Valeurs à l'ouverture, pour annuler (ESC).
+        /// Values at opening, to cancel (ESC).
         public var originals: [String: Double] = [:]
     }
 
@@ -117,10 +117,10 @@ public final class Engine {
     public private(set) var curve: CurveEditor?
     public private(set) var grade: GradeEditor?
     public private(set) var compose: Compose?
-    /// Panneau de développement complet affiché : tous les curseurs, à survoler à la souris et à régler à la molette.
+    /// Full Develop Panel shown: all sliders, hover with the mouse and adjust with the wheel.
     public private(set) var fullPanel = false
-    /// Courbe des tonalités du panneau complet : éditée à la souris (clic, glissé, double-clic)
-    /// et à la molette quand la souris survole un point.
+    /// Tone curve of the full panel: edited with the mouse (click, drag, double-click)
+    /// and with the wheel when the mouse hovers a point.
     public private(set) var fullCurve = CurveEditor(opener: nil)
     public private(set) var fullCurveHover: Int?
     @ObservationIgnored private var fullCurveDirty = false
@@ -133,18 +133,18 @@ public final class Engine {
     public private(set) var keyMapVisible = false
     private var repress: (key: Key, at: TimeInterval, prev: Int)?
     public private(set) var panelPinned = false
-    /// Suspendu (fenêtre de réglages ouverte) : l'appareil ne déclenche rien et
-    /// chaque touche enfoncée est signalée à `onSuspendedKey`.
+    /// Suspended (settings window open): the device triggers nothing and
+    /// each key pressed is reported to `onSuspendedKey`.
     public var suspended = false {
         didSet { if suspended && !oldValue { releaseAll(); cancelMacro() } }
     }
-    /// Apps ouvertes (nil tant que l'app ne les a pas listées) et apps qui gardent l'appareil éveillé
-    /// sans avoir de profil (DaVinci Resolve).
+    /// Open apps (nil until the app has listed them) and apps that keep the device awake
+    /// without having a profile (DaVinci Resolve).
     public private(set) var runningApps: Set<String>?
     public var keepAwakeApps: Set<String> = []
-    /// En veille : l'option est active et aucune app ouverte n'a de profil à elle.
-    /// Peu importe laquelle est au premier plan. Les profils globaux (sans app) ne comptent pas :
-    /// ils servent partout, la veille sert justement à les taire.
+    /// Asleep: the option is on and no open app has a profile of its own.
+    /// It does not matter which one is in front. Global profiles (no app) do not count:
+    /// they apply everywhere, sleep exists precisely to silence them.
     public var asleep: Bool {
         guard config.sleepWhenIdle, let running = runningApps else { return false }
         let known = Set(config.profiles.flatMap(\.apps)).union(keepAwakeApps)
@@ -157,7 +157,7 @@ public final class Engine {
     }
     @ObservationIgnored public var onSuspendedKey: (Key) -> Void = { _ in }
 
-    // Sorties, branchées par l'app.
+    // Outputs, wired by the app.
     @ObservationIgnored public var send: (PluginCommand) -> Void = { _ in } {
         didSet { panel.send = send }
     }
@@ -165,30 +165,30 @@ public final class Engine {
     @ObservationIgnored public var postScroll: (Int) -> Void = { _ in }
     @ObservationIgnored public var typeText: (String) -> Void = { _ in }
     @ObservationIgnored public var openTarget: (String) -> Void = { _ in }
-    /// Exécute `f` après `delay` secondes (les tests y mettent une horloge à eux).
+    /// Runs `f` after `delay` seconds (tests plug in their own clock).
     @ObservationIgnored public var schedule: (TimeInterval, @escaping () -> Void) -> Void = { d, f in
         DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: f)
     }
-    /// Message bref à l'écran (changement de profil, action lancée).
+    /// Brief on-screen message (profile change, action run).
     @ObservationIgnored public var toast: (String) -> Void = { _ in }
-    /// Le Panneau flottant doit s'afficher (geste dans un profil qui l'utilise).
+    /// The Floating Panel must show (gesture in a profile that uses it).
     @ObservationIgnored public var onPanelActivity: () -> Void = {}
-    /// Le petit panneau est-il à l'écran ? (rappuyer sur une touche de groupe passe alors au curseur suivant)
+    /// Is the small panel on screen? (pressing a group key again then moves to the next slider)
     @ObservationIgnored public var isPanelShown: () -> Bool = { false }
-    /// Un overlay a changé (menu, carte, épinglage, rôle de la molette).
+    /// An overlay changed (menu, map, pinning, wheel role).
     @ObservationIgnored public var onOverlayChange: () -> Void = {}
 
     @ObservationIgnored private var detector: PressDetector
-    /// Touches tenues avec une action « tenir », et leur action.
+    /// Keys held with a "hold" action, and their action.
     @ObservationIgnored private var holding: [Key: Action] = [:]
-    /// Touches dont le relâchement ne doit rien faire (combinaison déjà jouée).
+    /// Keys whose release must do nothing (combination already played).
     @ObservationIgnored private var consumed: Set<Key> = []
-    /// Touches enfoncées, dans l'ordre.
+    /// Keys down, in order.
     @ObservationIgnored private var down: [Key] = []
     @ObservationIgnored private var menuAccumulator = 0
     @ObservationIgnored private var navAccumulator = 0
 
-    /// Saisie numérique ouverte pour le curseur actif.
+    /// Numeric entry open for the active slider.
     public struct ValueEntry: Equatable, Sendable {
         public var name: String
         public var id: String
@@ -198,7 +198,7 @@ public final class Engine {
         public var decimals: Int
     }
     public private(set) var valueEntry: ValueEntry?
-    /// Touche tenue qui sert de Maj (elle a des combinaisons) : le mini-HUD et les LED la suivent.
+    /// Held key that acts as Shift (it has combinations): the mini-HUD and LEDs follow it.
     public private(set) var shiftKey: Key?
 
     public var stepsPerMenuRow = 4
@@ -228,13 +228,13 @@ public final class Engine {
 
     public var profile: Profile { config.profiles[profileIndex] }
 
-    /// Rôle effectif : une touche tenue « wheel:… » l'emporte sur le rôle de base.
+    /// Effective role: a held "wheel:…" key overrides the base role.
     public var wheelRole: WheelRole {
         for k in down.reversed() { if case .wheelWhileHeld(let r) = holding[k] { return r } }
         return baseWheel
     }
 
-    // MARK: Configuration et profils
+    // MARK: Configuration and profiles
 
     public func apply(_ newConfig: Config) {
         config = newConfig
@@ -245,11 +245,11 @@ public final class Engine {
         selectProfile(for: frontApp, announce: false, force: true)
     }
 
-    /// Profils candidats pour une app : les siens, sinon les globaux.
+    /// Candidate profiles for an app: its own, otherwise the global ones.
     public func candidates(for app: String?) -> [Int] {
         let own = config.profiles.indices.filter { i in app.map { config.profiles[i].apps.contains($0) } ?? false }
         guard !own.isEmpty else { return config.profiles.indices.filter { config.profiles[$0].apps.isEmpty } }
-        // Couches automatiques : les profils du module actuel, sinon ceux qui valent pour tous.
+        // Automatic layers: the current module's profiles, otherwise those that apply to all.
         let forModule = own.filter { config.profiles[$0].modules.contains(panel.module) }
         if !forModule.isEmpty { return forModule }
         let anyModule = own.filter { config.profiles[$0].modules.isEmpty }
@@ -276,7 +276,7 @@ public final class Engine {
         cancelMacro()
         profileIndex = i
         baseWheel = config.profiles[i].wheel
-        if changed && announce { toast("Profil : \(config.profiles[i].name)") }
+        if changed && announce { toast("Profile: \(config.profiles[i].name)") }
         onOverlayChange()
     }
 
@@ -294,13 +294,13 @@ public final class Engine {
         keyMapVisible = false
     }
 
-    // MARK: Appareil
+    // MARK: Device
 
     public func keyDown(_ key: Key, at t: TimeInterval) {
         if suspended { onSuspendedKey(key); return }
         if asleep { return }
-        // Carte des touches affichée : rien n'agit dans le logiciel. Les touches Maj (le pouce)
-        // changent seulement ce que la carte montre.
+        // Key Map shown: nothing acts in the software. The Shift keys (the thumb)
+        // only change what the map shows.
         if keyMapVisible, profile.binding(key)?.press?.action != .keyMap {
             if !down.contains(key) { down.append(key) }
             consumed.insert(key)
@@ -319,13 +319,13 @@ public final class Engine {
                 consumed.insert(key)
                 return
             }
-            if key == .dissolve, key != p.opener {   // DIS : ajoute ou retire des favoris le préréglage en surbrillance
+            if key == .dissolve, key != p.opener {   // DIS: adds or removes the highlighted preset from the favorites
                 toggleFavorite()
                 consumed.insert(key)
                 return
             }
             if key == p.opener, !p.loading {
-                // Rappuyer sur la touche d'ouverture : ligne suivante (appui long : valide).
+                // Pressing the opener key again: next row (long press: confirms).
                 var q = p
                 q.highlight = p.highlight >= p.count ? 0 : p.highlight + 1
                 presets = q
@@ -342,7 +342,7 @@ public final class Engine {
 
         if let m = menu {
             if key == m.opener {
-                // Rappuyer sur la touche d'ouverture : ligne suivante (appui long : valide).
+                // Pressing the opener key again: next row (long press: confirms).
                 var q = m
                 q.highlight = nextWrapping(in: m.items, from: m.highlight)
                 menu = q
@@ -356,7 +356,7 @@ public final class Engine {
             if profile.binding(key)?.press?.action == .escape { consumed.insert(key); return }
         }
 
-        // Combinaison : une touche déjà tenue + celle-ci.
+        // Combination: a key already held + this one.
         for h in down.reversed() where h != key {
             if let spec = profile.combo(held: h, key: key) {
                 detector.markUsed(h)
@@ -404,8 +404,8 @@ public final class Engine {
         handle(detector.tick(at: t))
     }
 
-    /// Survol à la souris d'une ligne du parcours des préréglages : elle passe en surbrillance
-    /// (et s'applique en aperçu si l'aperçu en direct est activé).
+    /// Mouse hover on a row of the preset browser: it becomes highlighted
+    /// (and is applied as a preview if live preview is on).
     public func hoverPreset(_ row: Int) {
         guard var p = presets, !p.loading, row >= 0, row <= p.count, row != p.highlight else { return }
         p.highlight = row
@@ -445,7 +445,7 @@ public final class Engine {
             }
             return
         }
-        // Une touche tenue à appui simple/double/long a servi de modificateur.
+        // A held key with a single/double/long press was used as a modifier.
         for k in down where holding[k] == nil { detector.markUsed(k) }
 
         if panel.isChoosing { panel.wheel(steps); return }
@@ -525,7 +525,7 @@ public final class Engine {
             else if keyMapVisible { keyMapVisible = false; onOverlayChange() }
             else if profile.panel { panel.escape() }
         case .group(let label):
-            // Hors « tenir » (menu, combinaison) : ouvre et valide le dernier curseur.
+            // Outside "hold" (menu, combination): opens and confirms the last slider.
             if profile.panel, let g = panel.groupIndex(named: label) { panel.beginChoosing(g); panel.endChoosing(g) }
         case .fine:
             panel.setFine(!panel.fine)
@@ -534,20 +534,20 @@ public final class Engine {
             onOverlayChange()
         case .panel:
             panelPinned.toggle()
-            toast(panelPinned ? "Panneau épinglé" : "Panneau libéré")
+            toast(panelPinned ? "Panel pinned" : "Panel released")
             if panelPinned && profile.panel { onPanelActivity() }
             onOverlayChange()
         case .nextProfile:
             let c = candidates(for: frontApp)
             if let i = c.firstIndex(of: profileIndex) {
                 setProfile(c[(i + 1) % c.count], announce: true)
-                if c.count == 1 { toast("Profil : \(profile.name) (le seul pour cette app)") }
+                if c.count == 1 { toast("Profile: \(profile.name) (the only one for this app)") }
             }
         case .wheel(let r):
             baseWheel = r
             onOverlayChange()
         case .wheelWhileHeld(let r):
-            toast(r.label + " (tenir)")
+            toast(r.label + " (hold)")
         case .menu(let id):
             openMenu(id, opener: key)
         case .presets:
@@ -563,11 +563,11 @@ public final class Engine {
         case .hslLayout:
             config.hslLayout = config.hslLayout == "color" ? "kind" : "color"
             panel.hslByColor = config.hslLayout == "color"
-            toast(config.hslLayout == "color" ? "HSL : par couleur" : "HSL : par réglage")
+            toast(config.hslLayout == "color" ? "HSL: by color" : "HSL: by setting")
             onPanelActivity()
         case .autoAdvance:
             config.autoAdvance.toggle()
-            toast(config.autoAdvance ? "Avance auto : activée" : "Avance auto : coupée")
+            toast(config.autoAdvance ? "Auto-advance: on" : "Auto-advance: off")
         case .curve:
             openCurve(opener: key)
         case .grade:
@@ -579,31 +579,31 @@ public final class Engine {
         case .open(let target):
             openTarget(target)
         case .param(let id):
-            guard panel.inDevelop, panel.connected else { toast("Passez en Développement pour régler un curseur"); return }
+            guard panel.inDevelop, panel.connected else { toast("Switch to Develop to adjust a slider"); return }
             guard let p = Catalog.param(id) ?? panel.groups.flatMap(\.params).first(where: { $0.id == id }) else {
-                toast("Curseur inconnu : \(id)"); return
+                toast("Unknown slider: \(id)"); return
             }
             panel.pinParam(p)
         case .lrMenu(let path):
-            if !runLightroomMenu(path) { toast("Commande introuvable : \(path.split(separator: ">").last.map(String.init) ?? path)") }
+            if !runLightroomMenu(path) { toast("Command not found: \(path.split(separator: ">").last.map(String.init) ?? path)") }
         case .applyPreset(let name):
             send(.presetNamed(name))
-            toast("Préréglage : \(name.components(separatedBy: " · ").last ?? name)")
+            toast("Preset: \(name.components(separatedBy: " · ").last ?? name)")
         case .presetApply, .wait, .none:
-            break   // « preset:apply » ne s'utilise que pendant le parcours des préréglages
+            break   // "preset:apply" is only used while browsing presets
         }
     }
 
-    // MARK: Saisie numérique, LED, Maj
+    // MARK: Numeric entry, LEDs, Shift
 
     public func openValueEntry() {
-        guard profile.panel, panel.inDevelop, panel.connected, !panel.isChoosing else { toast("Saisie : passez en Développement"); return }
+        guard profile.panel, panel.inDevelop, panel.connected, !panel.isChoosing else { toast("Entry: switch to Develop"); return }
         let p = panel.activeParam
         valueEntry = ValueEntry(name: p.name, id: p.id, current: panel.values[p.id], min: p.min, max: p.max, decimals: p.decimals)
         onOverlayChange()
     }
 
-    /// Valide la valeur tapée (virgule ou point) ; faux si le texte n'est pas un nombre.
+    /// Confirms the typed value (comma or point); false if the text is not a number.
     @discardableResult
     public func submitValue(_ text: String) -> Bool {
         let t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
@@ -625,7 +625,7 @@ public final class Engine {
         if new != shiftKey { shiftKey = new; onOverlayChange() }
     }
 
-    /// Touches dont la LED doit être allumée : touches tenues, touches de la couche Maj, avance auto.
+    /// Keys whose LED must be on: held keys, keys of the Shift layer, auto-advance.
     public func activeLEDs() -> Set<Key> {
         guard !asleep else { return [] }
         var s = Set<Key>()
@@ -640,7 +640,7 @@ public final class Engine {
         return s.filter { $0.led != nil }
     }
 
-    /// Libellé d'une touche pour le mini-HUD : la couche Maj quand une touche Maj est tenue.
+    /// A key's label for the mini-HUD: the Shift layer when a Shift key is held.
     public func hudLabel(_ key: Key) -> (text: String, dimmed: Bool) {
         if let sh = shiftKey {
             if let c = profile.combo(held: sh, key: key) { return (c.label, false) }
@@ -649,18 +649,18 @@ public final class Engine {
         return (profile.binding(key)?.press?.label ?? "", false)
     }
 
-    /// Le Maj tenu est une vraie touche de couche (pas un groupe de curseurs) : le mini-HUD s'affiche tout seul.
+    /// The held Shift is a real layer key (not a slider group): the mini-HUD shows by itself.
     public var shiftIsLayer: Bool {
         guard let sh = shiftKey else { return false }
         return !(profile.binding(sh)?.press?.action.isHold ?? false)
     }
 
-    // MARK: Préréglages
+    // MARK: Presets
 
     public func openPresets(opener: Key?, onlyFavorites: Bool = false) {
-        guard profile.panel, panel.inDevelop, panel.connected else { toast("Préréglages : passez en Développement"); return }
+        guard profile.panel, panel.inDevelop, panel.connected else { toast("Presets: switch to Develop"); return }
         if onlyFavorites && config.favoritePresets.isEmpty {
-            toast("Aucun favori : ouvrez les préréglages et appuyez sur DIS pour en ajouter"); return
+            toast("No favorites: open the presets and press DIS to add some"); return
         }
         presetAccumulator = 0
         let applyKey = Key.allCases.first { profile.binding($0)?.press?.action == .presetApply }
@@ -672,8 +672,8 @@ public final class Engine {
         onOverlayChange()
     }
 
-    /// Appliquer garde le préréglage en surbrillance ; fermer sans appliquer ne change rien
-    /// (avec l'aperçu en direct, rétablit les réglages d'origine).
+    /// Applying keeps the highlighted preset; closing without applying changes nothing
+    /// (with live preview, restores the original settings).
     public func closePresets(keep: Bool) {
         guard let p = presets else { return }
         presets = nil
@@ -684,22 +684,22 @@ public final class Engine {
             } else {
                 send(.presetApply(p.listIndex(p.highlight)))
             }
-            toast("Préréglage : \(name.components(separatedBy: " · ").last ?? name)")
+            toast("Preset: \(name.components(separatedBy: " · ").last ?? name)")
         } else if p.preview {
             previewCommit = false
-            requestPreview(0)   // défait l'aperçu : retour aux réglages d'origine
+            requestPreview(0)   // undoes the preview: back to the original settings
         }
         onOverlayChange()
     }
 
-    /// Demande l'aperçu du préréglage n (0 = réglages d'origine). Le dernier demandé gagne.
+    /// Requests the preview of preset n (0 = original settings). The last one requested wins.
     private func requestPreview(_ n: Int) {
         previewWanted = n
         pumpPreview()
     }
 
-    /// Un aperçu à la fois : défaire l'actuel (une seule transaction), appliquer le voulu,
-    /// et à la validation étendre le préréglage aux autres photos sélectionnées.
+    /// One preview at a time: undo the current one (a single transaction), apply the wanted one,
+    /// and on confirmation extend the preset to the other selected photos.
     private func pumpPreview() {
         guard !previewBusy else { return }
         if let a = previewApplied, a != previewWanted {
@@ -725,36 +725,36 @@ public final class Engine {
         }
     }
 
-    /// Ajoute ou retire des favoris le préréglage en surbrillance (DIS pendant le parcours).
+    /// Adds or removes the highlighted preset from the favorites (DIS while browsing).
     public func toggleFavorite() {
-        guard var p = presets, let name = p.highlightedName else { toast("Choisissez un préréglage"); return }
+        guard var p = presets, let name = p.highlightedName else { toast("Choose a preset"); return }
         if let i = config.favoritePresets.firstIndex(of: name) {
             config.favoritePresets.remove(at: i)
             p.favorites.remove(name)
-            toast("Retiré des favoris")
+            toast("Removed from favorites")
         } else {
             config.favoritePresets.append(name)
             p.favorites.insert(name)
-            toast("Ajouté aux favoris")
+            toast("Added to favorites")
         }
         p.highlight = Swift.min(p.highlight, p.count)
         presets = p
         onFavoritesChange(config.favoritePresets)
         onOverlayChange()
     }
-    /// Clique une commande des menus de Lightroom ; faux si elle est introuvable. Branché par l'app.
+    /// Clicks a command in Lightroom's menus; false if not found. Wired by the app.
     @ObservationIgnored public var runLightroomMenu: (String) -> Bool = { _ in false }
     @ObservationIgnored public var onFavoritesChange: ([String]) -> Void = { _ in }
-    /// Défait la dernière modification de Lightroom (Édition > Annuler) puis appelle `done`.
-    /// Branché par l'app ; sans lui (tests), rien à attendre.
+    /// Undoes Lightroom's last edit (Edit > Undo) then calls `done`.
+    /// Wired by the app; without it (tests), nothing to wait for.
     @ObservationIgnored public var undoLightroomEdit: (@escaping () -> Void) -> Void = { $0() }
-    // Aperçu des préréglages : un aperçu = une transaction annulable, défaite avant le suivant.
+    // Preset preview: one preview = one undoable transaction, undone before the next.
     @ObservationIgnored private var previewApplied: Int?
     @ObservationIgnored private var previewWanted = 0
     @ObservationIgnored private var previewBusy = false
     @ObservationIgnored private var previewCommit = false
 
-    /// Messages du plugin : le panneau d'abord, puis ce qui concerne le moteur.
+    /// Plugin messages: the panel first, then what concerns the engine.
     public func receive(_ message: PluginMessage) {
         panel.receive(message)
         if case .previewDone(let n) = message { previewBusy = false; previewApplied = n; pumpPreview() }
@@ -779,15 +779,15 @@ public final class Engine {
             p.names = names
             p.loading = false
             presets = p
-            if names.isEmpty { toast("Aucun préréglage trouvé"); closePresets(keep: false) }
+            if names.isEmpty { toast("No preset found"); closePresets(keep: false) }
             onOverlayChange()
         }
     }
 
-    // MARK: Courbe des tonalités
+    // MARK: Tone curve
 
     public func openCurve(opener: Key?) {
-        guard profile.panel, panel.inDevelop, panel.connected else { toast("Courbe : passez en Développement"); return }
+        guard profile.panel, panel.inDevelop, panel.connected else { toast("Curve: switch to Develop"); return }
         if curve != nil { closeCurve(keep: true); return }
         curveAccumulator = 0
         curveDirty = false
@@ -796,7 +796,7 @@ public final class Engine {
         onOverlayChange()
     }
 
-    /// Valider garde la courbe ; annuler rétablit celles du début.
+    /// Confirming keeps the curve; cancelling restores the initial ones.
     public func closeCurve(keep: Bool) {
         guard let c = curve else { return }
         if keep {
@@ -816,14 +816,14 @@ public final class Engine {
         send(.curveSet(c.channel, c.points))
     }
 
-    /// Touches propres à la courbe : true si la touche est prise.
+    /// Keys specific to the curve: true if the key is taken.
     private func curveKey(_ key: Key) -> Bool {
         guard var c = curve else { return false }
         if key == c.opener || profile.binding(key)?.press?.action == .curve {
-            closeCurve(keep: true); toast("Courbe appliquée"); return true
+            closeCurve(keep: true); toast("Curve applied"); return true
         }
         if profile.binding(key)?.press?.action == .escape {
-            closeCurve(keep: false); toast("Courbe annulée"); return true
+            closeCurve(keep: false); toast("Curve cancelled"); return true
         }
         switch key {
         case .cam1, .cam2, .cam3, .cam4:
@@ -836,21 +836,21 @@ public final class Engine {
                 onOverlayChange()
             }
         case .cam7:
-            guard c.points.count < 16 else { toast("Courbe : 16 points au plus"); return true }
+            guard c.points.count < 16 else { toast("Curve: 16 points at most"); return true }
             let i = c.selected < c.points.count - 1 ? c.selected : c.selected - 1
             guard i >= 0 else { return true }
             let x = ((c.points[i].x + c.points[i + 1].x) / 2).rounded()
-            guard x > c.points[i].x, x < c.points[i + 1].x else { toast("Courbe : pas de place ici"); return true }
+            guard x > c.points[i].x, x < c.points[i + 1].x else { toast("Curve: no room here"); return true }
             c.points.insert(CurvePoint(x, CurveMath.value(c.points, at: x).rounded()), at: i + 1)
             c.selected = i + 1
             changeCurve(&c)
         case .cam8:
-            guard c.selected > 0, c.selected < c.points.count - 1 else { toast("Courbe : les extrémités restent"); return true }
+            guard c.selected > 0, c.selected < c.points.count - 1 else { toast("Curve: the endpoints stay"); return true }
             c.points.remove(at: c.selected)
             c.selected -= 1
             changeCurve(&c)
         case .cam5, .cam6, .cam9:
-            break   // sans effet : évite d'attribuer une note par erreur
+            break   // no effect: avoids giving a rating by mistake
         default:
             if profile.binding(key)?.press?.action == .reset {
                 c.points = CurveMath.linear; c.selected = 0
@@ -869,7 +869,7 @@ public final class Engine {
         onOverlayChange()
     }
 
-    /// Molette : hauteur du point (réglage), choix du point (navigation), position (défilement).
+    /// Wheel: point height (adjust), point choice (navigate), position (scroll).
     private func curveWheel(_ steps: Int) {
         guard var c = curve, !c.loading else { return }
         let fine = panel.fine ? 0.25 : 1.0
@@ -895,17 +895,17 @@ public final class Engine {
         }
     }
 
-    // MARK: Panneau selon l'outil
+    // MARK: Panel following the tool
 
     @ObservationIgnored private var autoPinned = false
 
     private static let maskTools: Set<String> = ["masking", "gradient", "circularGradient", "localized"]
 
-    /// Groupes montrés par le Panneau flottant : ceux de l'outil actif, sinon ceux de la configuration.
+    /// Groups shown by the Floating Panel: those of the active tool, otherwise those of the configuration.
     func contextGroups() -> [ParamGroup] {
         guard config.autoToolPanels, profile.panel else { return config.groups }
         if Self.maskTools.contains(panel.tool) { return Catalog.masking }
-        if panel.tool == "crop", let g = Catalog.develop.first(where: { $0.label == "Recadrage" }) { return [g] }
+        if panel.tool == "crop", let g = Catalog.develop.first(where: { $0.label == "Crop" }) { return [g] }
         return config.groups
     }
 
@@ -923,10 +923,10 @@ public final class Engine {
         onOverlayChange()
     }
 
-    // MARK: Roues d'étalonnage
+    // MARK: Grading wheels
 
     public func openGrade(opener: Key?) {
-        guard profile.panel, panel.inDevelop, panel.connected else { toast("Étalonnage : passez en Développement"); return }
+        guard profile.panel, panel.inDevelop, panel.connected else { toast("Grading: switch to Develop"); return }
         if grade != nil { closeGrade(keep: true); return }
         gradePending = [:]
         var g = GradeEditor(opener: opener)
@@ -948,7 +948,7 @@ public final class Engine {
         onOverlayChange()
     }
 
-    /// Choisit une roue (survol à la souris ou touches CAM 1 à 4).
+    /// Chooses a wheel (mouse hover or CAM 1 to 4 keys).
     public func selectWheel(_ i: Int) {
         guard var g = grade, GradeEditor.wheels.indices.contains(i), g.selected != i else { return }
         flushGrade()
@@ -957,7 +957,7 @@ public final class Engine {
         onOverlayChange()
     }
 
-    /// Souris : un clic ou un glissé sur la roue `i` place le point (teinte et saturation).
+    /// Mouse: a click or drag on wheel `i` places the point (hue and saturation).
     public func placeWheel(_ i: Int, dx: Double, dy: Double, radius: Double) {
         guard grade != nil, GradeEditor.wheels.indices.contains(i) else { return }
         flushGrade()
@@ -969,7 +969,7 @@ public final class Engine {
         onOverlayChange()
     }
 
-    /// Vrai pendant un glissé à la souris : le survol ne change plus la roue choisie.
+    /// True during a mouse drag: hover no longer changes the chosen wheel.
     public var gradeDragging = false
 
     private func flushGrade() {
@@ -982,16 +982,16 @@ public final class Engine {
     private func gradeKey(_ key: Key) -> Bool {
         guard var g = grade else { return false }
         if profile.binding(key)?.press?.action == .grade || profile.binding(key)?.press?.action == .panel {
-            closeGrade(keep: true); toast("Étalonnage appliqué"); return true
+            closeGrade(keep: true); toast("Grading applied"); return true
         }
         if profile.binding(key)?.press?.action == .escape {
-            closeGrade(keep: false); toast("Étalonnage annulé"); return true
+            closeGrade(keep: false); toast("Grading cancelled"); return true
         }
         switch key {
         case .cam1, .cam2, .cam3, .cam4:
             selectWheel([Key.cam1, .cam2, .cam3, .cam4].firstIndex(of: key)!)
         case .cam5, .cam6, .cam7, .cam8, .cam9:
-            break   // pas de note par erreur
+            break   // no rating by mistake
         default:
             if profile.binding(key)?.press?.action == .reset {
                 flushGrade()
@@ -1005,7 +1005,7 @@ public final class Engine {
         return true
     }
 
-    /// SHTL : teinte, SCRL : saturation, JOG : luminance. ROLL tenu = précis.
+    /// SHTL: hue, SCRL: saturation, JOG: luminance. ROLL held = fine.
     private func gradeWheel(_ steps: Int) {
         guard let g = grade else { return }
         let w = GradeEditor.wheels[g.selected]
@@ -1018,11 +1018,11 @@ public final class Engine {
         gradePending[id, default: 0] += Double(steps) * step * fine
     }
 
-    // MARK: Panneau de développement complet
+    // MARK: Full Develop Panel
 
     public func toggleFullPanel() {
         if fullPanel { closeFullPanel(); return }
-        guard profile.panel, panel.inDevelop, panel.connected else { toast("Panneau complet : passez en Développement"); return }
+        guard profile.panel, panel.inDevelop, panel.connected else { toast("Full panel: switch to Develop"); return }
         fullPanel = true
         fullCurve = CurveEditor(opener: nil)
         fullCurveHover = nil
@@ -1040,27 +1040,27 @@ public final class Engine {
         onOverlayChange()
     }
 
-    /// La souris survole un curseur du panneau complet : la molette le règle.
+    /// The mouse hovers a slider of the full panel: the wheel adjusts it.
     public func hoverFull(_ id: String) {
         guard fullPanel, panel.activeParam.id != id, let p = Catalog.param(id) else { return }
         panel.pinParam(p)
     }
 
-    /// Souris : un clic ou un glissé sur la barre d'un curseur lui donne cette valeur.
+    /// Mouse: a click or drag on a slider's bar gives it that value.
     public func setFull(_ id: String, _ value: Double) {
         guard fullPanel, let p = Catalog.param(id) else { return }
         if panel.activeParam.id != id { panel.pinParam(p) }
         panel.setActive(value)
     }
 
-    /// Double-clic : remet le curseur à zéro.
+    /// Double-click: resets the slider to zero.
     public func resetFull(_ id: String) {
         guard fullPanel, let p = Catalog.param(id) else { return }
         if panel.activeParam.id != id { panel.pinParam(p) }
         panel.resetActive()
     }
 
-    // MARK: Courbe du panneau complet
+    // MARK: Full panel curve
 
     private func flushFullCurve(at t: TimeInterval) {
         fullCurveDirty = false
@@ -1074,7 +1074,7 @@ public final class Engine {
         onOverlayChange()
     }
 
-    /// Change de canal (RVB, rouge, vert, bleu) : la courbe en cours part d'abord.
+    /// Switches channel (RGB, red, green, blue): the current curve is sent first.
     public func selectFullCurveChannel(_ ch: String) {
         guard fullPanel, CurveEditor.channels.contains(ch), ch != fullCurve.channel else { return }
         if fullCurveDirty { flushFullCurve(at: fullCurveLastSend + curveSendInterval) }
@@ -1086,7 +1086,7 @@ public final class Engine {
         onOverlayChange()
     }
 
-    /// Point sous la souris (index), ou nil : la molette le règle tant qu'il est survolé.
+    /// Point under the mouse (index), or nil: the wheel adjusts it while hovered.
     public func hoverFullCurvePoint(_ i: Int?) {
         guard fullPanel, fullCurveHover != i else { return }
         fullCurveHover = i
@@ -1094,7 +1094,7 @@ public final class Engine {
         onOverlayChange()
     }
 
-    /// Index du point le plus proche (rayon en unités de courbe), ou nil.
+    /// Index of the nearest point (radius in curve units), or nil.
     public func fullCurveNearest(x: Double, y: Double, radius: Double) -> Int? {
         var best: (Int, Double)?
         for (i, p) in fullCurve.points.enumerated() {
@@ -1104,7 +1104,7 @@ public final class Engine {
         return best?.0
     }
 
-    /// Appui souris : saisit le point proche, sinon en ajoute un sur la courbe, à l'endroit cliqué.
+    /// Mouse down: grabs the nearby point, otherwise adds one on the curve at the clicked spot.
     public func fullCurveGrab(x: Double, y: Double, radius: Double) {
         guard fullPanel, !fullCurve.loading else { return }
         let x = Swift.max(0, Swift.min(255, x.rounded())), y = Swift.max(0, Swift.min(255, y.rounded()))
@@ -1113,7 +1113,7 @@ public final class Engine {
             onOverlayChange()
             return
         }
-        guard fullCurve.points.count < 16 else { toast("Courbe : 16 points au plus"); return }
+        guard fullCurve.points.count < 16 else { toast("Curve: 16 points at most"); return }
         guard let i = fullCurve.points.firstIndex(where: { $0.x >= x }), i > 0,
               fullCurve.points[i].x > x, fullCurve.points[i - 1].x < x else { return }
         fullCurve.points.insert(CurvePoint(x, y), at: i)
@@ -1121,7 +1121,7 @@ public final class Engine {
         fullCurveChanged()
     }
 
-    /// Glissé : déplace le point saisi (les extrémités ne bougent qu'en hauteur).
+    /// Drag: moves the grabbed point (the endpoints only move vertically).
     public func fullCurveDrag(x: Double, y: Double) {
         guard fullPanel, !fullCurve.loading, fullCurve.selected < fullCurve.points.count else { return }
         let i = fullCurve.selected, last = fullCurve.points.count - 1
@@ -1135,7 +1135,7 @@ public final class Engine {
         fullCurveChanged()
     }
 
-    /// Double-clic sur un point : le retire (sauf les extrémités).
+    /// Double-click on a point: removes it (except the endpoints).
     public func fullCurveRemove(x: Double, y: Double, radius: Double) {
         guard fullPanel, !fullCurve.loading, let i = fullCurveNearest(x: x, y: y, radius: radius),
               i > 0, i < fullCurve.points.count - 1 else { return }
@@ -1153,7 +1153,7 @@ public final class Engine {
         fullCurveChanged()
     }
 
-    /// Molette sur un point survolé : hauteur (réglage) ou position (défilement).
+    /// Wheel on a hovered point: height (adjust) or position (scroll).
     private func fullCurveWheel(_ steps: Int) {
         guard !fullCurve.loading, let i = fullCurveHover, i < fullCurve.points.count else { return }
         let fine = panel.fine ? 0.25 : 1.0
@@ -1171,7 +1171,7 @@ public final class Engine {
     // MARK: Mode composition
 
     public func openCompose(opener: Key?) {
-        guard profile.panel, panel.inDevelop, panel.connected else { toast("Composition : passez en Développement"); return }
+        guard profile.panel, panel.inDevelop, panel.connected else { toast("Composition: switch to Develop"); return }
         if compose != nil { closeCompose(keep: true); return }
         var c = Compose(opener: opener)
         send(.action("tool crop"))
@@ -1198,7 +1198,7 @@ public final class Engine {
             for (id, v) in [("CropLeft", 0.0), ("CropRight", 1), ("CropTop", 0), ("CropBottom", 1), ("CropAngle", 0)] {
                 panel.preview(id, v); send(.set(id, v))
             }
-            toast("Cadre réinitialisé")
+            toast("Frame reset")
         case 5: send(.action("previous")); c.originals = [:]
         case 6: send(.action("next")); c.originals = [:]
         default: c.selected = i
@@ -1211,17 +1211,17 @@ public final class Engine {
     private func composeKey(_ key: Key) -> Bool {
         guard let c = compose else { return false }
         if key == c.opener || profile.binding(key)?.press?.action == .compose {
-            closeCompose(keep: true); toast("Cadre validé"); return true
+            closeCompose(keep: true); toast("Frame confirmed"); return true
         }
         if profile.binding(key)?.press?.action == .escape {
-            closeCompose(keep: false); toast("Cadre annulé"); return true
+            closeCompose(keep: false); toast("Frame cancelled"); return true
         }
         let rows: [Key] = [.cam1, .cam2, .cam3, .cam4, .cam5, .cam6, .cam7]
         if let i = rows.firstIndex(of: key) { selectComposeRow(i); return true }
         return false
     }
 
-    /// Cadre actuel (valeurs normalisées, 0…1), avec des repères si Lightroom n'a pas encore répondu.
+    /// Current frame (normalized values, 0…1), with fallbacks if Lightroom has not answered yet.
     public var composeFrame: (l: Double, r: Double, t: Double, b: Double, angle: Double) {
         let v = panel.values
         return (v["CropLeft"] ?? 0, v["CropRight"] ?? 1, v["CropTop"] ?? 0, v["CropBottom"] ?? 1, v["CropAngle"] ?? 0)
@@ -1243,7 +1243,7 @@ public final class Engine {
             let d = Swift.max(-f.l, Swift.min(1 - f.r, n * 0.004))
             put("CropLeft", f.l + d); put("CropRight", f.r + d)
         case 3:
-            // Molette vers la droite : on resserre le cadre autour de son centre, sans changer son ratio.
+            // Wheel to the right: tighten the frame around its center, without changing its ratio.
             let w = f.r - f.l, h = f.b - f.t
             let k = Swift.max(0.05 / Swift.min(w, h), Swift.min(1 / Swift.max(w, h), 1 - n * 0.01))
             let cx = (f.l + f.r) / 2, cy = (f.t + f.b) / 2
@@ -1259,7 +1259,7 @@ public final class Engine {
 
     @ObservationIgnored private var macroToken = 0
 
-    /// Étapes d'une macro, macros imbriquées dépliées (4 niveaux au plus).
+    /// Steps of a macro, nested macros expanded (4 levels at most).
     func expand(_ name: String, depth: Int = 0) -> [ActionSpec]? {
         guard depth < 4, let lines = config.macros[name] else { return nil }
         var out: [ActionSpec] = []
@@ -1271,23 +1271,23 @@ public final class Engine {
     }
 
     public func runMacro(_ name: String) {
-        guard let steps = expand(name) else { toast("Macro « \(name) » introuvable"); return }
+        guard let steps = expand(name) else { toast("Macro \"\(name)\" not found"); return }
         macroToken += 1
         playMacro(steps, at: 0, token: macroToken)
     }
 
-    /// Une macro en cours est abandonnée dès qu'une autre démarre ou qu'on change de profil.
+    /// A running macro is abandoned as soon as another starts or the profile changes.
     public func cancelMacro() { macroToken += 1 }
 
     private func playMacro(_ steps: [ActionSpec], at i: Int, token: Int) {
         guard token == macroToken, i < steps.count else { return }
-        var delay = 0.03   // petit intervalle entre deux raccourcis, pour que l'app les prenne tous
+        var delay = 0.03   // small interval between two shortcuts, so the app picks them all up
         if case .wait(let ms) = steps[i].action { delay = Double(ms) / 1000 } else { run(steps[i]) }
         guard i + 1 < steps.count else { return }
         schedule(delay) { [weak self] in self?.playMacro(steps, at: i + 1, token: token) }
     }
 
-    /// Le panneau montre déjà le résultat de ces commandes : pas de message.
+    /// The panel already shows the result of these commands: no message.
     private func isSilentInPanel(_ c: String) -> Bool { c.hasPrefix("next") || c.hasPrefix("previous") }
 
     private func navigate(forward: Bool) {
@@ -1301,7 +1301,7 @@ public final class Engine {
     // MARK: Menu rapide
 
     public func openMenu(_ id: String, opener: Key?) {
-        guard let lines = profile.menus[id], let opener else { toast("Menu « \(id) » introuvable"); return }
+        guard let lines = profile.menus[id], let opener else { toast("Menu \"\(id)\" not found"); return }
         let items = lines.map { $0 == "-" ? MenuItem(spec: nil) : MenuItem(spec: ActionSpec($0)) }
             .filter { $0.isSeparator || $0.spec != nil }
         guard let first = items.firstIndex(where: { !$0.isSeparator }) else { return }
@@ -1315,9 +1315,9 @@ public final class Engine {
         onOverlayChange()
     }
 
-    /// Touche d'ouverture rappuyée : quand l'appui dure, valide la ligne en surbrillance.
+    /// Opener key pressed again: when the press is long, confirms the highlighted row.
     private func validateOpenOverlay(key: Key, prev: Int) {
-        // L'appui a déjà fait avancer d'une ligne : on valide celle qui était affichée avant.
+        // The press already moved on by one row: we confirm the one that was displayed before.
         if presets != nil { presets?.highlight = prev; closePresets(keep: true); return }
         if var m = menu {
             m.highlight = prev
@@ -1351,22 +1351,22 @@ public final class Engine {
         return at
     }
 
-    /// Combinaisons accessibles en tenant la touche qui ouvre ce panneau : (touche, libellé).
+    /// Combinations available while holding the key that opens this panel: (key, label).
     public func comboHints(forGroup label: String) -> [(key: String, label: String)] {
         guard let opener = Key.allCases.first(where: { profile.binding($0)?.press?.action == .group(label) }) else { return [] }
         return profile.combos.filter { $0.held == opener.label }.map { ($0.key, $0.action.label) }
     }
 
-    // MARK: Carte des touches
+    // MARK: Key Map
 
-    /// Libellés d'une touche dans le profil actif : appui, puis double / long / combinaisons.
+    /// A key's labels in the active profile: press, then double / long / combinations.
     public func describe(_ key: Key) -> (main: String, extra: String?) {
         let b = profile.binding(key)
         var extra: [String] = []
         if let d = b?.double { extra.append("×2 \(d.label)") }
         if let l = b?.long { extra.append("long \(l.label)") }
         let asHeld = profile.combos.filter { $0.held == key.label }
-        if !asHeld.isEmpty { extra.append("+ \(asHeld.count) combinaison\(asHeld.count > 1 ? "s" : "")") }
+        if !asHeld.isEmpty { extra.append("+ \(asHeld.count) combination\(asHeld.count > 1 ? "s" : "")") }
         return (b?.press?.label ?? "", extra.isEmpty ? nil : extra.joined(separator: " · "))
     }
 }

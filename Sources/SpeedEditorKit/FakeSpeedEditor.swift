@@ -1,17 +1,17 @@
-/// Un faux Speed Editor en mémoire, pour tester sans appareil.
+/// An in-memory fake Speed Editor, for testing without the device.
 ///
-/// Il joue l'authentification comme l'appareil : tant qu'elle n'a pas réussi,
-/// il n'envoie aucun rapport d'entrée.
+/// It plays the authentication like the device: until it succeeds,
+/// it sends no input report.
 public final class FakeSpeedEditor: SpeedEditorTransport {
     public var inputHandler: (([UInt8]) -> Void)?
 
-    /// Le défi que l'appareil tire à chaque réinitialisation.
+    /// The challenge the device draws at each reset.
     public var nextChallenge: () -> UInt64 = { UInt64.random(in: .min ... .max) }
-    /// Le délai d'authentification annoncé, en secondes.
+    /// The announced authentication timeout, in seconds.
     public var authTimeout: UInt16 = 600
 
     public private(set) var isAuthenticated = false
-    /// Tous les rapports de sortie reçus (LED, mode molette).
+    /// All output reports received (LEDs, wheel mode).
     public private(set) var outputs: [[UInt8]] = []
     public private(set) var leds = LEDs()
     public private(set) var jogLEDs = JogLEDs()
@@ -61,7 +61,7 @@ public final class FakeSpeedEditor: SpeedEditorTransport {
         }
     }
 
-    // MARK: - Ce que fait l'utilisateur
+    // MARK: - What the user does
 
     public func press(_ key: Key) { press(code: key.rawValue) }
     public func release(_ key: Key) { release(code: key.rawValue) }

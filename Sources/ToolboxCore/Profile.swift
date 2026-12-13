@@ -1,7 +1,7 @@
 import Foundation
 import SpeedEditorKit
 
-/// Ce que fait une touche dans un profil.
+/// What a key does in a profile.
 public struct KeyBinding: Codable, Equatable, Sendable {
     public var press: ActionSpec?
     public var double: ActionSpec?
@@ -12,7 +12,7 @@ public struct KeyBinding: Codable, Equatable, Sendable {
     }
 }
 
-/// Touche tenue + autre touche.
+/// Held key + another key.
 public struct Combo: Codable, Equatable, Sendable {
     public var held: String
     public var key: String
@@ -27,18 +27,18 @@ public struct Combo: Codable, Equatable, Sendable {
 
 public struct Profile: Codable, Equatable, Sendable {
     public var name: String
-    /// Identifiants des apps (bundle ID). Vide = profil « Global ».
+    /// App identifiers (bundle IDs). Empty = the "Global" profile.
     public var apps: [String]
-    /// Affiche le Panneau flottant (profils Lightroom).
+    /// Shows the Floating Panel (Lightroom profiles).
     public var panel: Bool
     public var wheel: WheelRole
-    /// Touches, par leur nom imprimé : « CAM 1 », « TRIM IN »…
+    /// Keys, by their printed name: "CAM 1", "TRIM IN"…
     public var keys: [String: KeyBinding]
     public var combos: [Combo]
-    /// Menus rapides : entrées « action | libellé », « - » pour un séparateur.
+    /// Quick Menus: entries "action | label", "-" for a separator.
     public var menus: [String: [String]]
-    /// Modules Lightroom où ce profil s'applique (« library », « develop »…). Vide = tous :
-    /// c'est ce qui permet des « couches » automatiques selon le module.
+    /// Lightroom modules where this profile applies ("library", "develop"…). Empty = all:
+    /// this is what allows automatic "layers" depending on the module.
     public var modules: [String]
 
     public init(name: String, apps: [String] = [], modules: [String] = [], panel: Bool = false, wheel: WheelRole = .scroll,
@@ -49,7 +49,7 @@ public struct Profile: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey { case name, apps, panel, wheel, keys, combos, menus, modules }
 
-    /// Les anciennes configurations n'ont pas de « modules » : on tolère.
+    /// Older configurations have no "modules": tolerated.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decode(String.self, forKey: .name)
@@ -74,27 +74,27 @@ public struct Config: Codable, Equatable, Sendable {
     public var longDelay: TimeInterval
     public var hideDelay: TimeInterval
     public var pauseWhenResolveRuns: Bool
-    /// Préréglages : applique chaque préréglage en direct pendant le parcours (annulable).
+    /// Presets: applies each preset live while browsing (undoable).
     public var presetPreview: Bool
-    /// Préréglages favoris (« dossier · nom »), dans l'ordre où Lightroom les liste.
+    /// Favorite presets ("folder · name"), in the order Lightroom lists them.
     public var favoritePresets: [String] = []
-    /// Taille des panneaux flottants (1 = taille d'origine) et leur placement : « anchored » (à gauche, déplaçables, position mémorisée) ou « mouse » (près de la souris).
+    /// Size of the floating panels (1 = original size) and their placement: "anchored" (on the left, movable, position remembered) or "mouse" (near the mouse).
     public var panelScale: Double = 0.8
     public var panelPlacement: String = "anchored"
-    /// Le Panneau flottant suit l'outil Lightroom (Masques, Recadrage).
+    /// The Floating Panel follows the Lightroom tool (Masking, Crop).
     public var autoToolPanels: Bool
-    /// Après une note, un drapeau ou un rejet, passe tout de suite à la photo suivante.
+    /// After a rating, a flag or a reject, moves straight on to the next photo.
     public var autoAdvance: Bool
-    /// Classement du mixage HSL dans le panneau : « kind » (par réglage) ou « color » (par couleur).
+    /// HSL mixer layout in the panel: "kind" (by setting) or "color" (by color).
     public var hslLayout: String
-    /// Veille : l'appareil ne fait rien (touches, molette, LED) quand l'app au premier plan n'a aucun profil.
+    /// Sleep: the device does nothing (keys, wheel, LEDs) when the frontmost app has no profile.
     public var sleepWhenIdle: Bool
-    /// Mini-HUD de la couche active : « auto » (au changement de couche et pouce tenu), « always » ou « off ».
+    /// Mini-HUD of the active layer: "auto" (on layer change and while the thumb is held), "always" or "off".
     public var hudMode: String
-    /// Macros : nom → étapes (« key:⌘C », « wait:200 », « text:… », « lr:… »…).
+    /// Macros: name → steps ("key:⌘C", "wait:200", "text:…", "lr:…"…).
     public var macros: [String: [String]]
     public var profiles: [Profile]
-    /// Panneaux personnalisés ; absent = panneaux par défaut.
+    /// Custom panels; absent = default panels.
     public var panels: [PanelDef]?
 
     public var effectivePanels: [PanelDef] { panels ?? Catalog.develop.map(PanelDef.init) }
@@ -111,7 +111,7 @@ public struct Config: Codable, Equatable, Sendable {
         case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, presetPreview, favoritePresets, panelScale, panelPlacement, autoToolPanels, autoAdvance, hslLayout, sleepWhenIdle, hudMode, macros, profiles, panels
     }
 
-    /// Les anciennes configurations n'ont pas de « macros » : on tolère.
+    /// Older configurations have no "macros": tolerated.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         doubleDelay = try c.decode(TimeInterval.self, forKey: .doubleDelay)
@@ -132,30 +132,30 @@ public struct Config: Codable, Equatable, Sendable {
         panels = try c.decodeIfPresent([PanelDef].self, forKey: .panels)
     }
 
-    /// Noms de touches inconnus ou actions illisibles, pour prévenir l'utilisateur.
+    /// Unknown key names or unreadable actions, to warn the user.
     public func problems() -> [String] {
         let names = Set(Key.allCases.map(\.label))
         var out: [String] = []
         for (name, steps) in macros {
             for s in steps {
-                guard let spec = ActionSpec(s) else { out.append("Macro \(name) : étape illisible « \(s) »"); continue }
-                if case .macro(let m) = spec.action, !macros.keys.contains(m) { out.append("Macro \(name) : macro inconnue « \(m) »") }
+                guard let spec = ActionSpec(s) else { out.append("Macro \(name): unreadable step \"\(s)\""); continue }
+                if case .macro(let m) = spec.action, !macros.keys.contains(m) { out.append("Macro \(name): unknown macro \"\(m)\"") }
             }
         }
         for p in profiles {
-            for k in p.keys.keys where !names.contains(k) { out.append("\(p.name) : touche inconnue « \(k) »") }
+            for k in p.keys.keys where !names.contains(k) { out.append("\(p.name): unknown key \"\(k)\"") }
             for c in p.combos {
-                for k in [c.held, c.key] where !names.contains(k) { out.append("\(p.name) : touche inconnue « \(k) »") }
+                for k in [c.held, c.key] where !names.contains(k) { out.append("\(p.name): unknown key \"\(k)\"") }
             }
             for (id, items) in p.menus {
-                for i in items where i != "-" && ActionSpec(i) == nil { out.append("\(p.name), menu \(id) : « \(i) »") }
+                for i in items where i != "-" && ActionSpec(i) == nil { out.append("\(p.name), menu \(id): \"\(i)\"") }
             }
         }
         return out
     }
 
-    /// Après une mise à jour : ajoute les touches, menus et macros des réglages par
-    /// défaut qui manquent, sans toucher à ce que l'utilisateur a réglé.
+    /// After an update: adds the keys, menus and macros of the default settings
+    /// that are missing, without touching what the user has set.
     public func addingMissingDefaults(from defaults: Config = .defaults) -> (config: Config, added: Int) {
         var out = self
         var added = 0
@@ -183,7 +183,7 @@ public struct Config: Codable, Equatable, Sendable {
     }
 }
 
-// MARK: Configuration par défaut (d'après la maquette « Carte des touches »)
+// MARK: Default configuration (from the "Key Map" mockup)
 
 private func b(_ press: String? = nil, double: String? = nil, long: String? = nil) -> KeyBinding {
     KeyBinding(press: press.flatMap(ActionSpec.init), double: double.flatMap(ActionSpec.init), long: long.flatMap(ActionSpec.init))
@@ -193,7 +193,7 @@ public extension Config {
     static let lightroomBundleID = "com.adobe.LightroomClassicCC7"
 
     static let defaults = Config(macros: [
-        // L'outil Recadrage doit être actif pour que ces touches aient leur sens de recadrage.
+        // The Crop tool must be active for these keys to have their crop meaning.
         "crop-swap": ["lr:tool crop", "wait:80", "key:X"],
         "crop-lock": ["lr:tool crop", "wait:80", "key:A"],
         "crop-grid": ["lr:tool crop", "wait:80", "key:O"],
@@ -207,19 +207,19 @@ public extension Config {
                 "ESC": b("escape"),
                 "FULL VIEW": b("keymap"),
                 "SYNC BIN": b("none"),
-                "SMART INSRT": b("key:F | Plein écran"),
+                "SMART INSRT": b("key:F | Full screen"),
                 "APPND": b("lr:tool crop"),
                 "RIPL O/WR": b("lr:tool masking"),
                 "CLOSE UP": b("lr:autotone", long: "lr:reset-all"),
                 "PLACE ON TOP": b("lr:toggle-module"),
-                "SRC O/WR": b("key:Y | Avant / après"),
-                "TRIM IN": b("group:Lumière"),
-                "TRIM OUT": b("group:Couleur"),
+                "SRC O/WR": b("key:Y | Before / after"),
+                "TRIM IN": b("group:Light"),
+                "TRIM OUT": b("group:Color"),
                 "ROLL": b("fine"),
-                "SLIP SRC": b("group:Présence"),
-                "SLIP DEST": b("group:Détail"),
-                "IN": b("key:⌘Z | Annuler"),
-                "OUT": b("key:⇧⌘Z | Rétablir"),
+                "SLIP SRC": b("group:Presence"),
+                "SLIP DEST": b("group:Detail"),
+                "IN": b("key:⌘Z | Undo"),
+                "OUT": b("key:⇧⌘Z | Redo"),
                 "CUT": b("reset"),
                 "CAM 1": b("lr:rating 1", double: "lr:rating 0"),
                 "CAM 2": b("lr:rating 2"),
@@ -228,7 +228,7 @@ public extension Config {
                 "CAM 5": b("lr:rating 5"),
                 "CAM 6": b("lr:pick", double: "lr:unflag"),
                 "CAM 7": b("lr:reject"),
-                "CAM 8": b("key:⇧⌘C | Copier les réglages"),
+                "CAM 8": b("key:⇧⌘C | Copy settings"),
                 "CAM 9": b("menu:lightroom"),
                 "DIS": b("presets"),
                 "SMTH CUT": b("preset:apply"),
@@ -240,35 +240,35 @@ public extension Config {
                 "SCRL": b("wheel:scroll"),
                 "TRANS DUR": b("group:Calibrage"),
                 "LIVE O/WR": b("wheelhold:navigate"),
-                "SNAP": b("group:Étalonnage"),
-                "SPLIT": b("group:Courbe"),
+                "SNAP": b("group:Grading"),
+                "SPLIT": b("group:Curve"),
                 "TRANS": b("group:Recadrage"),
-                "VIDEO ONLY": b("lr:rotate left | Pivoter à gauche"),
+                "VIDEO ONLY": b("lr:rotate left | Rotate left"),
                 "AUDIO ONLY": b("group:Luminance"),
                 "RIPL DEL": b("group:Teinte"),
                 "AUDIO LEVEL": b("group:Saturation"),
             ],
             combos: [
-                Combo(held: "SYNC BIN", key: "CAM 8", action: ActionSpec("key:⇧⌘V | Coller les réglages")!),
+                Combo(held: "SYNC BIN", key: "CAM 8", action: ActionSpec("key:⇧⌘V | Paste settings")!),
                 Combo(held: "SYNC BIN", key: "CAM 1", action: ActionSpec("lr:label red")!),
                 Combo(held: "SYNC BIN", key: "CAM 2", action: ActionSpec("lr:label yellow")!),
                 Combo(held: "SYNC BIN", key: "CAM 3", action: ActionSpec("lr:label green")!),
                 Combo(held: "SYNC BIN", key: "CAM 4", action: ActionSpec("lr:label blue")!),
                 Combo(held: "SYNC BIN", key: "CAM 5", action: ActionSpec("lr:label purple")!),
                 Combo(held: "SYNC BIN", key: "CAM 6", action: ActionSpec("lr:label none")!),
-                Combo(held: "SNAP", key: "CAM 1", action: ActionSpec("grade | Roues d'étalonnage")!),
-                Combo(held: "SNAP", key: "CAM 2", action: ActionSpec("curve | Courbe des tonalités")!),
-                Combo(held: "TRANS", key: "CAM 1", action: ActionSpec("lr:rotate left | Pivoter à gauche")!),
-                Combo(held: "TRANS", key: "CAM 2", action: ActionSpec("lr:rotate right | Pivoter à droite")!),
-                Combo(held: "TRANS", key: "CAM 3", action: ActionSpec("macro:crop-swap | Inverser le ratio")!),
-                Combo(held: "TRANS", key: "CAM 4", action: ActionSpec("macro:crop-lock | Verrouiller le ratio")!),
-                Combo(held: "TRANS", key: "CAM 5", action: ActionSpec("macro:crop-grid | Grille de recadrage")!),
-                Combo(held: "TRANS", key: "CAM 6", action: ActionSpec("key:⌥⌘R | Réinitialiser le recadrage")!),
+                Combo(held: "SNAP", key: "CAM 1", action: ActionSpec("grade | Grading wheels")!),
+                Combo(held: "SNAP", key: "CAM 2", action: ActionSpec("curve | Tone curve")!),
+                Combo(held: "TRANS", key: "CAM 1", action: ActionSpec("lr:rotate left | Rotate left")!),
+                Combo(held: "TRANS", key: "CAM 2", action: ActionSpec("lr:rotate right | Rotate right")!),
+                Combo(held: "TRANS", key: "CAM 3", action: ActionSpec("macro:crop-swap | Swap ratio")!),
+                Combo(held: "TRANS", key: "CAM 4", action: ActionSpec("macro:crop-lock | Lock ratio")!),
+                Combo(held: "TRANS", key: "CAM 5", action: ActionSpec("macro:crop-grid | Crop grid")!),
+                Combo(held: "TRANS", key: "CAM 6", action: ActionSpec("key:⌥⌘R | Reset crop")!),
                 Combo(held: "TRANS", key: "CAM 7", action: ActionSpec("menu:crop | Formats")!),
             ],
             menus: [
                 "crop": [
-                    "lr:crop-ratio original | Format d'origine",
+                    "lr:crop-ratio original | Original ratio",
                     "-",
                     "lr:crop-ratio 1:1 | 1 × 1",
                     "lr:crop-ratio 4:5 | 4 × 5",
@@ -277,16 +277,16 @@ public extension Config {
                     "lr:crop-ratio 3:4 | 3 × 4",
                     "lr:crop-ratio 16:9 | 16 × 9",
                     "lr:crop-ratio 16:10 | 16 × 10",
-                    "lr:crop-ratio 1.91:1 | 1,91 × 1",
+                    "lr:crop-ratio 1.91:1 | 1.91 × 1",
                 ],
                 "lightroom": [
-                    "key:⌥⇧⌘E | Exporter (réglages précédents)",
-                    "key:⇧⌘C | Copier les réglages",
-                    "key:⇧⌘V | Coller les réglages",
-                    "key:⇧⌘S | Synchroniser les réglages",
+                    "key:⌥⇧⌘E | Export (previous settings)",
+                    "key:⇧⌘C | Copy settings",
+                    "key:⇧⌘V | Paste settings",
+                    "key:⇧⌘S | Sync settings",
                     "-",
-                    "key:⌘' | Créer une copie virtuelle",
-                    "key:⌘E | Ouvrir dans Photoshop",
+                    "key:⌘' | Create virtual copy",
+                    "key:⌘E | Open in Photoshop",
                     "-",
                     "lr:reset-all",
                     "profile:next",
@@ -297,12 +297,12 @@ public extension Config {
             name: "Global",
             wheel: .scroll,
             keys: [
-                "ESC": b("key:esc | Échap"),
+                "ESC": b("key:esc | Esc"),
                 "FULL VIEW": b("keymap"),
-                "IN": b("key:⌘Z | Annuler"),
-                "OUT": b("key:⇧⌘Z | Rétablir"),
-                "SOURCE": b("key:← | Précédent"),
-                "TIMELINE": b("key:→ | Suivant"),
+                "IN": b("key:⌘Z | Undo"),
+                "OUT": b("key:⇧⌘Z | Redo"),
+                "SOURCE": b("key:← | Previous"),
+                "TIMELINE": b("key:→ | Next"),
                 "SHTL": b("wheel:adjust"),
                 "JOG": b("wheel:navigate"),
                 "SCRL": b("wheel:scroll"),
@@ -311,11 +311,11 @@ public extension Config {
             ],
             menus: [
                 "global": [
-                    "key:⌘C | Copier",
-                    "key:⌘V | Coller",
+                    "key:⌘C | Copy",
+                    "key:⌘V | Paste",
                     "-",
-                    "key:⌘Z | Annuler",
-                    "key:⇧⌘Z | Rétablir",
+                    "key:⌘Z | Undo",
+                    "key:⇧⌘Z | Redo",
                 ],
             ]
         ),

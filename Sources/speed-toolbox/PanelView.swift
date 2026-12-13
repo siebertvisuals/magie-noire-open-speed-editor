@@ -1,12 +1,12 @@
 import SwiftUI
 import ToolboxCore
 
-/// Panneau flottant : un « HUD » compact, le curseur actif en grand, les autres en dessous.
-/// Positions des lignes et des pastilles dans le panneau, pour le survol à la souris.
+/// Floating panel: a compact "HUD", the active slider large, the others below.
+/// Positions of the rows and chips in the panel, for mouse hover.
 final class HoverMap {
     var rows: [Int: CGRect] = [:]
     var groups: [Int: CGRect] = [:]
-    /// Cible sous la souris : une pastille (groupe, ou couleur) ou une ligne.
+    /// Target under the mouse: a chip (group, or color) or a row.
     func target(at p: CGPoint, in c: ToolboxController) -> (group: Int, param: Int?)? {
         let tabs = c.tabs
         if let i = groups.first(where: { $0.value.contains(p) })?.key, tabs.indices.contains(i) {
@@ -32,19 +32,19 @@ struct PanelView: View {
     private var accent: Color { c.isChoosing ? orange : green }
 
     private func swatch(_ k: HSLColor) -> Color { Color(red: k.rgb.r, green: k.rgb.g, blue: k.rgb.b) }
-    /// « Teinte rouge » → « Teinte » quand la couleur est déjà dans la pastille choisie.
+    /// "Red Hue" → "Hue" when the color is already in the chosen chip.
     private func shortName(_ n: String) -> String { n.split(separator: " ").first.map(String.init) ?? n }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !c.connected {
-                message("En attente du plugin Lightroom…",
-                        "Lightroom ouvert et module externe Speed Toolbox activé ?")
+                message("Waiting for the Lightroom plugin…",
+                        "Lightroom open and the Speed Toolbox plug-in enabled?")
             } else if !c.inDevelop {
                 message("Module \(moduleName(c.module))",
                         c.module == "library"
-                            ? "Tri : CAM 1–5 étoiles · CAM 6 retenir · CAM 7 rejeter. Passez en Développement pour régler les curseurs."
-                            : "Passez en Développement pour régler les curseurs.")
+                            ? "Culling: CAM 1–5 stars · CAM 6 pick · CAM 7 reject. Switch to Develop to adjust sliders."
+                            : "Switch to Develop to adjust sliders.")
             } else {
                 groupStrip
                 hero
@@ -69,7 +69,7 @@ struct PanelView: View {
         .coordinateSpace(name: "panel")
     }
 
-    // MARK: Groupes
+    // MARK: Groups
 
     private var groupStrip: some View {
         let items = c.tabs
@@ -90,7 +90,7 @@ struct PanelView: View {
         }
     }
 
-    // MARK: Curseur actif
+    // MARK: Active slider
 
     private var hero: some View {
         let r = c.rows[min(c.activeRow, c.rows.count - 1)]
@@ -102,7 +102,7 @@ struct PanelView: View {
                 if let k = r.color { Circle().fill(swatch(k)).frame(width: 9, height: 9) }
                 Text(c.showsByColor ? shortName(p.name) : p.name).font(.system(size: 14, weight: .semibold))
                 Spacer()
-                Text(c.isChoosing ? "CHOISIR" : (c.fine ? "PRÉCIS" : tag.uppercased()))
+                Text(c.isChoosing ? "CHOOSE" : (c.fine ? "FINE" : tag.uppercased()))
                     .font(.system(size: 9.5, weight: .bold, design: .rounded)).tracking(0.8)
                     .foregroundStyle(accent)
             }
@@ -116,7 +116,7 @@ struct PanelView: View {
         }
     }
 
-    // MARK: Les autres curseurs du groupe
+    // MARK: The group's other sliders
 
     private var others: some View {
         let items = c.rows
@@ -148,12 +148,12 @@ struct PanelView: View {
         }
     }
 
-    /// Raccourcis disponibles en tenant la touche du panneau (pivoter, ratio…).
+    /// Shortcuts available while holding the panel key (rotate, ratio…).
     @ViewBuilder private var hintChips: some View {
         let h = hints(c.groups[c.shownGroupIndex].label)
         if !h.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text("EN TENANT LA TOUCHE DU PANNEAU").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(0.8).foregroundStyle(muted)
+                Text("WHILE HOLDING THE PANEL KEY").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(0.8).foregroundStyle(muted)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], alignment: .leading, spacing: 4) {
                     ForEach(Array(h.enumerated()), id: \.offset) { _, item in
                         HStack(spacing: 6) {
@@ -173,11 +173,11 @@ struct PanelView: View {
         let p = c.activeParam
         return Group {
             if c.isChoosing {
-                Text("Molette : choisir · relâcher : valider · ESC : annuler")
+                Text("Wheel: choose · release: confirm · ESC: cancel")
             } else if let o = c.origin {
-                Text("Avant : \(p.format(o)) · ESC pour revenir")
+                Text("Before: \(p.format(o)) · ESC to go back")
             } else {
-                Text("Survolez une ligne pour la régler · CUT : réinitialiser · ROLL tenu : précis")
+                Text("Hover a row to adjust it · CUT: reset · ROLL held: fine")
             }
         }
         .font(.system(size: 10.5)).foregroundStyle(muted)
@@ -191,8 +191,8 @@ struct PanelView: View {
     }
 }
 
-/// Barre de valeur ; centrée sur zéro pour les curseurs bipolaires, dégradé pour la
-/// température et la teinte, comme dans Lightroom.
+/// Value bar; centered on zero for bipolar sliders, gradient for
+/// temperature and tint, like in Lightroom.
 private struct Slider: View {
     let param: Param
     let value: Double?
@@ -255,12 +255,12 @@ private struct Slider: View {
 
 func moduleName(_ m: String) -> String {
     switch m {
-    case "library": "Bibliothèque"
-    case "develop": "Développement"
-    case "map": "Cartes"
-    case "book": "Livres"
-    case "slideshow": "Diaporama"
-    case "print": "Impression"
+    case "library": "Library"
+    case "develop": "Develop"
+    case "map": "Map"
+    case "book": "Book"
+    case "slideshow": "Slideshow"
+    case "print": "Print"
     case "web": "Web"
     default: m
     }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Fichier d'échange de profils : un ou plusieurs profils et les macros qu'ils utilisent.
+/// Profile exchange file: one or more profiles and the macros they use.
 public struct ProfileBundle: Codable, Equatable, Sendable {
     public static let format = "speed-toolbox-profiles"
     public var format: String
@@ -19,8 +19,8 @@ public struct ProfileBundle: Codable, Equatable, Sendable {
         case notABundle, empty
         public var errorDescription: String? {
             switch self {
-            case .notABundle: "Ce fichier n'est pas un export de profils Speed Toolbox."
-            case .empty: "Ce fichier ne contient aucun profil."
+            case .notABundle: "This file is not a Speed Toolbox profile export."
+            case .empty: "This file contains no profile."
             }
         }
     }
@@ -41,7 +41,7 @@ public struct ProfileBundle: Codable, Equatable, Sendable {
 }
 
 public extension Config {
-    /// Profils choisis, avec les macros qu'ils appellent (« macro:nom »).
+    /// Chosen profiles, with the macros they call ("macro:name").
     func exportBundle(profiles indices: [Int]) -> ProfileBundle {
         let chosen = indices.filter { profiles.indices.contains($0) }.map { profiles[$0] }
         var used: Set<String> = []
@@ -53,7 +53,7 @@ public extension Config {
         return ProfileBundle(profiles: chosen, macros: macros.filter { used.contains($0.key) })
     }
 
-    /// Ajoute les profils importés (nom suffixé si déjà pris) et les macros absentes.
+    /// Adds the imported profiles (name suffixed if already taken) and the missing macros.
     func importing(_ bundle: ProfileBundle) -> Config {
         var out = self
         for var p in bundle.profiles {

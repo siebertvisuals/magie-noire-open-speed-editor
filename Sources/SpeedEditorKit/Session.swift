@@ -1,12 +1,12 @@
 import Foundation
 
-/// Ce qui relie une session à un appareil : le vrai (IOKit) ou le faux (tests).
-/// Tous les tableaux d'octets commencent par l'ID du rapport.
+/// What links a session to a device: the real one (IOKit) or the fake (tests).
+/// All byte arrays start with the report ID.
 public protocol SpeedEditorTransport: AnyObject {
     func setFeatureReport(_ bytes: [UInt8]) throws
     func getFeatureReport(id: UInt8, length: Int) throws -> [UInt8]
     func setOutputReport(_ bytes: [UInt8]) throws
-    /// Appelé pour chaque rapport d'entrée reçu.
+    /// Called for each input report received.
     var inputHandler: (([UInt8]) -> Void)? { get set }
 }
 
@@ -16,11 +16,11 @@ public enum TransportError: Error, Equatable {
 }
 
 public enum SessionError: Error, Equatable {
-    /// L'appareil n'a pas répondu comme prévu à une étape de l'authentification.
+    /// The device did not answer as expected at an authentication step.
     case authStep(String, got: [UInt8])
 }
 
-/// Un événement de l'appareil, déjà dédoublonné.
+/// A device event, already deduplicated.
 public enum SpeedEditorEvent: Equatable, Sendable {
     case keyDown(UInt16)
     case keyUp(UInt16)
@@ -29,14 +29,14 @@ public enum SpeedEditorEvent: Equatable, Sendable {
     case unknownReport(id: UInt8, bytes: [UInt8])
 }
 
-/// Une connexion authentifiée à un Speed Editor.
+/// An authenticated connection to a Speed Editor.
 ///
-/// Elle transforme les rapports « touches enfoncées » en appuis et relâchements,
-/// et pilote les LED et le mode de la molette.
+/// It turns "keys down" reports into presses and releases,
+/// and drives the LEDs and the wheel mode.
 public final class SpeedEditorSession {
     public let transport: SpeedEditorTransport
     public var onEvent: ((SpeedEditorEvent) -> Void)?
-    /// Touches enfoncées, dans l'ordre d'appui.
+    /// Keys down, in order of pressing.
     public private(set) var held: [UInt16] = []
 
     public init(transport: SpeedEditorTransport) {
@@ -44,18 +44,18 @@ public final class SpeedEditorSession {
         transport.inputHandler = { [weak self] in self?.handle(report: $0) }
     }
 
-    /// Authentifie l'appareil. Renvoie le délai, en secondes, avant de devoir recommencer.
+    /// Authenticates the device. Returns the delay, in seconds, before it must be redone.
     @discardableResult
     public func authenticate() throws -> TimeInterval {
         try transport.setFeatureReport(AuthReport.reset)
-        let challengeReport = try expect("défi de l'appareil", step: 0)
+        let challengeReport = try expect("device challenge", step: 0)
         let challenge = le64(challengeReport, 2)
 
         try transport.setFeatureReport(AuthReport.hostChallenge)
-        _ = try expect("réponse de l'appareil", step: 2)
+        _ = try expect("device response", step: 2)
 
         try transport.setFeatureReport(AuthReport.hostResponse(SpeedEditorAuth.response(to: challenge)))
-        let status = try expect("statut", step: 4)
+        let status = try expect("status", step: 4)
         return TimeInterval(UInt16(status[2]) | UInt16(status[3]) << 8)
     }
 
@@ -71,13 +71,13 @@ public final class SpeedEditorSession {
     public func setJogLEDs(_ leds: JogLEDs) throws { try transport.setOutputReport(OutputReport.jogLEDs(leds)) }
     public func setJogMode(_ mode: JogMode) throws { try transport.setOutputReport(OutputReport.jogMode(mode)) }
 
-    /// Traite un rapport d'entrée brut (appelé par le transport).
+    /// Processes a raw input report (called by the transport).
     public func handle(report: [UInt8]) {
         guard let parsed = InputReport.parse(report) else { return }
         switch parsed {
         case .keys(let now):
-            // `held` est à jour avant les événements : un gestionnaire voit
-            // déjà la touche qu'on vient d'appuyer parmi les touches tenues.
+            // `held` is up to date before the events: a handler
+            // already sees the key just pressed among the held keys.
             let released = held.filter { !now.contains($0) }
             let pressed = now.filter { !held.contains($0) }
             held = held.filter { now.contains($0) } + pressed
@@ -92,6 +92,6 @@ public final class SpeedEditorSession {
         }
     }
 
-    /// Oublie les touches tenues (après une déconnexion), sans émettre d'événement.
+    /// Forgets the held keys (after a disconnect), without emitting an event.
     public func forgetHeldKeys() { held = [] }
 }

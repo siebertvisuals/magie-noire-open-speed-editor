@@ -1,9 +1,9 @@
 import Testing
 @testable import SpeedEditorKit
 
-// Vecteurs défi → réponse publiés par le projet FreeWheel (MIT, brinkercode/freewheel,
-// crates/freewheel-core/src/auth_vectors.txt, v1.1.4), eux-mêmes générés depuis
-// la description de référence (smunaut/blackmagic-misc). Données seulement : voir NOTICE.md.
+// Challenge → response vectors published by the FreeWheel project (MIT, brinkercode/freewheel,
+// crates/freewheel-core/src/auth_vectors.txt, v1.1.4), themselves generated from
+// the reference description (smunaut/blackmagic-misc). Data only: see NOTICE.md.
 let referenceVectors: [(UInt64, UInt64)] = [
     (0x0000_0000_0000_0000, 0x3ae1_206f_97c1_0bc8),
     (0x0123_4567_89ab_cdef, 0xe5c7_b689_e996_7608),
@@ -15,7 +15,7 @@ let referenceVectors: [(UInt64, UInt64)] = [
     (0x5a5a_5a5a_5a5a_5a5a, 0x78e6_e0b2_8592_df00),
 ]
 
-@Test("La réponse correspond aux vecteurs de référence", arguments: referenceVectors.indices)
+@Test("The response matches the reference vectors", arguments: referenceVectors.indices)
 func authMatchesReference(_ i: Int) {
     let (challenge, expected) = referenceVectors[i]
     #expect(SpeedEditorAuth.response(to: challenge) == expected)

@@ -1,9 +1,9 @@
-// Authentification du Speed Editor.
+// Speed Editor authentication.
 //
-// Sans elle, l'appareil n'envoie aucun rapport. L'algorithme et ses trois
-// constantes sont des faits d'interopérabilité décrits par Sylvain Munaut
-// (smunaut/blackmagic-misc, bmd.py, Apache-2.0). Ce code est écrit de zéro
-// à partir de cette description : voir NOTICE.md.
+// Without it the device sends no reports. The algorithm and its three
+// constants are interoperability facts described by Sylvain Munaut
+// (smunaut/blackmagic-misc, bmd.py, Apache-2.0). This code is written from scratch
+// from that description: see NOTICE.md.
 
 public enum SpeedEditorAuth {
     static let evenTable: [UInt64] = [
@@ -16,11 +16,11 @@ public enum SpeedEditorAuth {
     ]
     static let mask: UInt64 = 0xa79a_63f5_85d3_7bf0
 
-    /// Rotation de 8 bits vers la droite sur 64 bits.
+    /// 8-bit rotate right on 64 bits.
     @inline(__always)
     static func rotateRight8(_ v: UInt64) -> UInt64 { (v >> 8) | (v << 56) }
 
-    /// La réponse que l'appareil attend pour `challenge`.
+    /// The response the device expects for `challenge`.
     public static func response(to challenge: UInt64) -> UInt64 {
         let n = Int(challenge & 7)
         var v = challenge

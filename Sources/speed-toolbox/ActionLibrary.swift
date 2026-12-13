@@ -1,7 +1,7 @@
 import SwiftUI
 import ToolboxCore
 
-/// Ce que la bibliothèque doit demander à Lightroom : les menus (accessibilité) et les préréglages (plugin).
+/// What the library must ask Lightroom for: menus (accessibility) and presets (plugin).
 final class ActionLibrarySource: ObservableObject {
     static let shared = ActionLibrarySource()
     @Published var menus: [LightroomMenus.Entry] = []
@@ -10,23 +10,23 @@ final class ActionLibrarySource: ObservableObject {
     var fetchPresets: () -> Void = {}
 
     func refreshMenus() {
-        menusState = "Lecture des menus…"
+        menusState = "Reading menus…"
         DispatchQueue.global(qos: .userInitiated).async {
             let list = LightroomMenus.list()
             DispatchQueue.main.async { [self] in
-                if let list { menus = list; menusState = list.isEmpty ? "Aucune commande lue." : "" }
-                else { menusState = "Lightroom doit être ouvert, et Speed Toolbox autorisé dans Accessibilité." }
+                if let list { menus = list; menusState = list.isEmpty ? "No command read." : "" }
+                else { menusState = "Lightroom must be open, and Speed Toolbox allowed in Accessibility." }
             }
         }
     }
 }
 
-/// Toutes les actions possibles, par catégorie, avec recherche : on choisit, l'action s'écrit toute seule.
+/// All possible actions, by category, with search: pick one and the action writes itself.
 struct ActionLibraryView: View {
     @ObservedObject private var src = ActionLibrarySource.shared
     let onPick: (String) -> Void
     let close: () -> Void
-    @State private var category = "Tout"
+    @State private var category = "All"
     @State private var query = ""
     @State private var selected: String?
 
@@ -35,27 +35,27 @@ struct ActionLibraryView: View {
     private var items: [Item] {
         var out: [Item] = []
         for (rubric, params) in Catalog.known {
-            for p in params { out.append(Item(id: "param:" + p.id, title: p.name, detail: rubric, category: "Curseurs", text: "param:\(p.id)")) }
+            for p in params { out.append(Item(id: "param:" + p.id, title: p.name, detail: rubric, category: "Sliders", text: "param:\(p.id)")) }
         }
         for (cat, list) in suggestions {
-            for (name, text) in list { out.append(Item(id: "s:" + text, title: name, detail: cat, category: "Fonctions", text: text)) }
+            for (name, text) in list { out.append(Item(id: "s:" + text, title: name, detail: cat, category: "Functions", text: text)) }
         }
         for e in src.menus {
-            out.append(Item(id: "m:" + e.id, title: e.title, detail: e.folder, category: "Menus Lightroom", text: "lrmenu:\(e.id)", enabled: e.enabled))
+            out.append(Item(id: "m:" + e.id, title: e.title, detail: e.folder, category: "Lightroom menus", text: "lrmenu:\(e.id)", enabled: e.enabled))
         }
         for n in src.presetNames {
             let parts = n.components(separatedBy: " · ")
-            out.append(Item(id: "p:" + n, title: parts.last ?? n, detail: parts.count > 1 ? parts[0] : "", category: "Préréglages", text: "applypreset:\(n)"))
+            out.append(Item(id: "p:" + n, title: parts.last ?? n, detail: parts.count > 1 ? parts[0] : "", category: "Presets", text: "applypreset:\(n)"))
         }
         return out
     }
 
-    private let categories = ["Tout", "Curseurs", "Fonctions", "Menus Lightroom", "Préréglages"]
+    private let categories = ["All", "Sliders", "Functions", "Lightroom menus", "Presets"]
 
     private var shown: [Item] {
         let q = query.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
         return items.filter { it in
-            (category == "Tout" || it.category == category)
+            (category == "All" || it.category == category)
             && (q.isEmpty || (it.title + " " + it.detail + " " + it.text).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).contains(q))
         }
     }
@@ -63,24 +63,24 @@ struct ActionLibraryView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                List(categories, id: \.self, selection: Binding(get: { category }, set: { category = $0 ?? "Tout" })) { c in
+                List(categories, id: \.self, selection: Binding(get: { category }, set: { category = $0 ?? "All" })) { c in
                     Label(c, systemImage: icon(c)).tag(c)
                 }
                 .frame(width: 170)
                 Divider()
                 VStack(spacing: 8) {
-                    TextField("Rechercher : exposition, teinte rouge, copier…", text: $query).textFieldStyle(.roundedBorder)
-                    if category == "Menus Lightroom" || (category == "Tout" && src.menus.isEmpty) {
+                    TextField("Search: exposure, red hue, copy…", text: $query).textFieldStyle(.roundedBorder)
+                    if category == "Lightroom menus" || (category == "All" && src.menus.isEmpty) {
                         HStack {
-                            Button(src.menus.isEmpty ? "Lire les menus de Lightroom" : "Relire les menus") { src.refreshMenus() }
+                            Button(src.menus.isEmpty ? "Read Lightroom menus" : "Reread menus") { src.refreshMenus() }
                             Text(src.menusState).font(.caption).foregroundStyle(.secondary)
                             Spacer()
                         }
                     }
-                    if category == "Préréglages" || (category == "Tout" && src.presetNames.isEmpty) {
+                    if category == "Presets" || (category == "All" && src.presetNames.isEmpty) {
                         HStack {
-                            Button(src.presetNames.isEmpty ? "Lire les préréglages" : "Relire les préréglages") { src.fetchPresets() }
-                            Text("Lightroom ouvert, plugin connecté").font(.caption).foregroundStyle(.secondary)
+                            Button(src.presetNames.isEmpty ? "Read presets" : "Reread presets") { src.fetchPresets() }
+                            Text("Lightroom open, plugin connected").font(.caption).foregroundStyle(.secondary)
                             Spacer()
                         }
                     }
@@ -95,7 +95,7 @@ struct ActionLibraryView: View {
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { onPick(it.text); close() }
                     }
-                    if shown.count > 400 { Text("\(shown.count) résultats : précisez la recherche.").font(.caption).foregroundStyle(.secondary) }
+                    if shown.count > 400 { Text("\(shown.count) results: narrow the search.").font(.caption).foregroundStyle(.secondary) }
                 }
                 .padding(10)
                 Divider()
@@ -115,28 +115,28 @@ struct ActionLibraryView: View {
                     .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08)))
                 Text(explain(it)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button("Utiliser cette action") { onPick(it.text); close() }.buttonStyle(.borderedProminent)
+                Button("Use this action") { onPick(it.text); close() }.buttonStyle(.borderedProminent)
             } else {
-                Text("Choisissez une action").foregroundStyle(.secondary)
+                Text("Choose an action").foregroundStyle(.secondary)
                 Spacer()
             }
-            Button("Fermer") { close() }
+            Button("Close") { close() }
         }
     }
 
     private func explain(_ it: Item) -> String {
-        if it.text.hasPrefix("param:") { return "Règle directement ce curseur à la molette, sans passer par un groupe." }
-        if it.text.hasPrefix("lrmenu:") { return "Clique cette commande dans les menus de Lightroom. Demande l'accès Accessibilité." }
-        if it.text.hasPrefix("applypreset:") { return "Applique ce préréglage aux photos sélectionnées." }
+        if it.text.hasPrefix("param:") { return "Adjusts this slider directly with the wheel, without going through a group." }
+        if it.text.hasPrefix("lrmenu:") { return "Clicks this command in Lightroom's menus. Requires Accessibility access." }
+        if it.text.hasPrefix("applypreset:") { return "Applies this preset to the selected photos." }
         return ActionSpec(it.text)?.label ?? ""
     }
 
     private func icon(_ c: String) -> String {
         switch c {
-        case "Curseurs": "slider.horizontal.3"
-        case "Fonctions": "bolt"
-        case "Menus Lightroom": "list.bullet"
-        case "Préréglages": "paintpalette"
+        case "Sliders": "slider.horizontal.3"
+        case "Functions": "bolt"
+        case "Lightroom menus": "list.bullet"
+        case "Presets": "paintpalette"
         default: "square.grid.2x2"
         }
     }

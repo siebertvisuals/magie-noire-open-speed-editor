@@ -2,9 +2,9 @@
 import Foundation
 import IOKit.hid
 
-/// Le transport réel : trouve le Speed Editor avec IOKit, l'ouvre et relaie ses rapports.
+/// The real transport: finds the Speed Editor with IOKit, opens it and relays its reports.
 ///
-/// Les rappels arrivent sur la boucle d'exécution passée à `start(on:)`.
+/// Callbacks arrive on the run loop passed to `start(on:)`.
 public final class IOKitSpeedEditorTransport: SpeedEditorTransport {
     public var inputHandler: (([UInt8]) -> Void)?
     public var onConnect: ((IOKitSpeedEditorTransport) -> Void)?
@@ -36,7 +36,7 @@ public final class IOKitSpeedEditorTransport: SpeedEditorTransport {
         inputBuffer.deallocate()
     }
 
-    /// Commence à chercher l'appareil. Renvoie un code IOKit (0 = succès).
+    /// Starts looking for the device. Returns an IOKit code (0 = success).
     @discardableResult
     public func start(on runLoop: RunLoop = .current) -> IOReturn {
         started = true
@@ -54,15 +54,15 @@ public final class IOKitSpeedEditorTransport: SpeedEditorTransport {
         return IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
     }
 
-    /// Libère l'appareil sans fermer le gestionnaire : `resume()` le retrouve tout de suite.
-    /// (Fermer puis rouvrir le gestionnaire ne relistait pas l'appareil déjà branché.)
+    /// Releases the device without closing the manager: `resume()` finds it again right away.
+    /// (Closing then reopening the manager did not list the already plugged-in device again.)
     public func pause() {
         paused = true
         if let device { IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone)) }
         device = nil
     }
 
-    /// Reprend l'appareil : relit ceux qui sont déjà là, l'USB avant le Bluetooth.
+    /// Takes the device back: rereads those already there, USB before Bluetooth.
     public func resume() {
         paused = false
         guard started, device == nil else { return }
@@ -85,8 +85,8 @@ public final class IOKitSpeedEditorTransport: SpeedEditorTransport {
         transport(of: dev) == "USB"
     }
 
-    /// Un Speed Editor apparaît. On n'en tient qu'un : l'USB passe avant le
-    /// Bluetooth (branché en USB, l'appareil peut rester un moment visible des deux côtés).
+    /// A Speed Editor appears. We hold only one: USB comes before
+    /// Bluetooth (plugged in over USB, the device can stay visible on both sides for a while).
     private func attach(_ dev: IOHIDDevice) {
         if paused { return }
         if let current = device {
@@ -97,7 +97,7 @@ public final class IOKitSpeedEditorTransport: SpeedEditorTransport {
         }
         let r = IOHIDDeviceOpen(dev, IOOptionBits(kIOHIDOptionsTypeNone))
         guard r == kIOReturnSuccess else {
-            FileHandle.standardError.write("Impossible d'ouvrir le Speed Editor (IOKit 0x\(String(UInt32(bitPattern: r), radix: 16))). Est-il utilisé par DaVinci Resolve ?\n".data(using: .utf8)!)
+            FileHandle.standardError.write("Unable to open the Speed Editor (IOKit 0x\(String(UInt32(bitPattern: r), radix: 16))). Is DaVinci Resolve using it?\n".data(using: .utf8)!)
             return
         }
         device = dev
@@ -108,15 +108,15 @@ public final class IOKitSpeedEditorTransport: SpeedEditorTransport {
             guard let ctx, result == kIOReturnSuccess else { return }
             let me = Unmanaged<IOKitSpeedEditorTransport>.fromOpaque(ctx).takeUnretainedValue()
             var bytes = Array(UnsafeBufferPointer(start: report, count: length))
-            // Selon le chemin IOKit, l'ID peut manquer en tête : on le remet.
+            // Depending on the IOKit path, the ID may be missing at the front: put it back.
             if bytes.first != UInt8(truncatingIfNeeded: reportID) { bytes.insert(UInt8(truncatingIfNeeded: reportID), at: 0) }
             me.inputHandler?(bytes)
         }, ctx)
         onConnect?(self)
     }
 
-    /// L'appareil tenu disparaît : on prend l'autre s'il est encore là
-    /// (son apparition avait été ignorée tant que le premier était tenu).
+    /// The held device disappears: take the other one if it is still there
+    /// (its appearance was ignored while the first was held).
     private func detach(_ dev: IOHIDDevice) {
         guard let device, CFEqual(device, dev) else { return }
         self.device = nil

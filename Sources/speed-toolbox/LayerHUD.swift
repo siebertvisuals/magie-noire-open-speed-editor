@@ -7,8 +7,8 @@ private let hudSurface = Color(white: 0.11).opacity(0.92)
 private let hudStroke = Color.white.opacity(0.09)
 private let hudYellow = Color(red: 1.0, green: 0.84, blue: 0.04)
 
-/// Rappel discret des touches de la couche active : le pavé du milieu et la barre du pouce.
-/// Quand une touche Maj est tenue (le pouce), il montre ce que chaque touche devient.
+/// Discreet reminder of the active layer's keys: the middle pad and the thumb bar.
+/// When a Shift key is held (the thumb), it shows what each key becomes.
 struct LayerHUDView: View {
     let engine: Engine
 
@@ -31,7 +31,7 @@ struct LayerHUDView: View {
                 Text(layerName).font(.system(size: 11, weight: .semibold))
                 Spacer(minLength: 12)
                 if let s = shift {
-                    Text("\(s.label) tenu").font(.system(size: 10, weight: .semibold)).foregroundStyle(hudYellow)
+                    Text("\(s.label) held").font(.system(size: 10, weight: .semibold)).foregroundStyle(hudYellow)
                 }
             }
             ForEach(Array(Self.rows.enumerated()), id: \.offset) { _, row in
@@ -64,9 +64,9 @@ struct LayerHUDView: View {
     }
 }
 
-// MARK: Saisie numérique
+// MARK: Numeric entry
 
-/// Fenêtre qui prend le clavier sans activer l'app : Lightroom reste au premier plan.
+/// Window that takes the keyboard without activating the app: Lightroom stays in front.
 final class KeyablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
@@ -90,7 +90,7 @@ struct ValueEntryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(entry.name).font(.system(size: 12, weight: .semibold))
-            TextField("Valeur", text: $text)
+            TextField("Value", text: $text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 22, weight: .medium, design: .rounded).monospacedDigit())
                 .focused($focused)
@@ -99,7 +99,7 @@ struct ValueEntryView: View {
                 }
                 .onChange(of: text) { invalid = false }
                 .onExitCommand { engine.closeValueEntry() }
-            Text(invalid ? "Tapez un nombre" : "\(fmt(entry.min)) à \(fmt(entry.max)) · Entrée valide, Échap annule")
+            Text(invalid ? "Type a number" : "\(fmt(entry.min)) to \(fmt(entry.max)) · Return confirms, Esc cancels")
                 .font(.system(size: 10))
                 .foregroundStyle(invalid ? Color(red: 1, green: 0.4, blue: 0.4) : Color.white.opacity(0.55))
         }
@@ -154,7 +154,7 @@ final class ValueEntryController: NSObject, NSWindowDelegate {
         panel.setFrame(NSRect(origin: o, size: size), display: true)
         panel.alphaValue = 1
         panel.makeKeyAndOrderFront(nil)
-        // Si le clavier n'arrive pas sans activer l'app, on l'active le temps de la saisie.
+        // If the keyboard does not arrive without activating the app, activate it for the duration of the entry.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in
             if panel.isVisible, !panel.isKeyWindow {
                 activated = true

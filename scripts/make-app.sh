@@ -1,18 +1,18 @@
 #!/bin/bash
-# Fabrique build/SpeedToolbox.app (compilation release, signature locale).
-#   scripts/make-app.sh             construit l'app
-#   scripts/make-app.sh --install   la copie aussi dans ~/Applications
+# Builds build/SpeedToolbox.app (release build, local signature).
+#   scripts/make-app.sh             builds the app
+#   scripts/make-app.sh --install   also copies it to ~/Applications
 #
-# Signature : si une identité de signature de code nommée « Speed Toolbox Local »
-# existe dans le trousseau, elle est utilisée ; la permission Accessibilité reste
-# alors valable d'une version à l'autre. Sinon, signature ad hoc : macOS redemande
-# la permission après chaque nouvelle compilation.
+# Signing: if a code-signing identity named "Speed Toolbox Local"
+# exists in the keychain, it is used; the Accessibility permission then stays
+# valid from one version to the next. Otherwise, ad hoc signature: macOS asks again for
+# the permission after every new build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 NAME="SpeedToolbox"
 BUNDLE_ID="local.speedtoolbox"
-VERSION="$( (grep -m1 '^## ' CHANGELOG.md 2>/dev/null || true) | sed 's/[^0-9.]//g')"
+VERSION="$( (grep -m1 '^## ' CHANGELOG.md 2>/dev/null || true) | awk '{print $2}')"
 VERSION="${VERSION:-0.5.0}"
 
 swift build -c release --product speed-toolbox
@@ -44,7 +44,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Identité stable : « Speed Toolbox Local », sinon un certificat « Apple Development » du trousseau.
+# Stable identity: "Speed Toolbox Local", otherwise an "Apple Development" certificate from the keychain.
 xattr -cr "$APP"
 IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null)"
 if echo "$IDENTITIES" | grep -q "Speed Toolbox Local"; then
@@ -58,20 +58,20 @@ if [ -n "$SIGN" ]; then
     codesign --force --sign "$SIGN" --identifier "$BUNDLE_ID" "$APP" && break
     sleep 1
   done
-  echo "Signé avec « $SIGN » (la permission Accessibilité survit aux compilations)."
+    echo "Signed with \"$SIGN\" (the Accessibility permission survives rebuilds)."
 else
   codesign --force --sign - --identifier "$BUNDLE_ID" "$APP"
-  echo "Signature ad hoc (la permission Accessibilité sera redemandée après chaque compilation)."
+    echo "Ad hoc signature (the Accessibility permission will be asked again after every build)."
 fi
 
 if [ "${1:-}" = "--install" ]; then
   mkdir -p "$HOME/Applications"
   rm -rf "$HOME/Applications/$NAME.app"
   cp -R "$APP" "$HOME/Applications/$NAME.app"
-  # Une seule copie visible (Launchpad, Spotlight) : on retire celle de build/.
+  # Only one visible copy (Launchpad, Spotlight): remove the one in build/.
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" >/dev/null 2>&1 || true
   rm -rf "$APP"
-  echo "Installé : $HOME/Applications/$NAME.app"
+    echo "Installed: $HOME/Applications/$NAME.app"
 else
-  echo "Construit : $APP"
+    echo "Built: $APP"
 fi

@@ -4,7 +4,7 @@ import LightroomKit
 import SpeedEditorKit
 @testable import ToolboxCore
 
-/// Contrôleur prêt : plugin connecté, module Développement, commandes notées.
+/// Ready controller: plugin connected, Develop module, commands recorded.
 private func makeController() -> (ToolboxController, Box) {
     let c = ToolboxController()
     let box = Box()
@@ -43,15 +43,15 @@ private final class Box {
     let (c, box) = makeController()
     c.keyDown(.trimOut)
     #expect(c.mode == .choosing(group: 1, highlight: 0))
-    // Le groupe ouvert demande ses valeurs à Lightroom.
+    // The open group asks Lightroom for its values.
     #expect(box.sent == Catalog.develop[1].params.map { .get($0.id) })
     box.sent.removeAll()
 
-    c.wheel(4)   // une ligne
-    c.wheel(4)   // deux lignes
+    c.wheel(4)   // one row
+    c.wheel(4)   // two rows
     #expect(c.mode == .choosing(group: 1, highlight: 2))
     c.flush()
-    #expect(box.sent.isEmpty) // pas de réglage pendant le choix
+    #expect(box.sent.isEmpty) // no adjustment while choosing
 
     c.keyUp(.trimOut)
     #expect(c.mode == .adjusting)
@@ -114,7 +114,7 @@ private final class Box {
     c.wheel(5); c.flush()
     c.keyDown(.cut)
     #expect(box.sent.isEmpty)
-    #expect(box.activity == 2) // le panneau s'affiche quand même pour le dire
+    #expect(box.activity == 2) // the panel still shows up to say so
 }
 
 @Test func choosingAnotherParamClearsOrigin() {
@@ -140,17 +140,17 @@ private final class Box {
     @Test func byColorShowsThreeKindsOfTheChosenColor() {
         let (c, _) = makeController()
         c.hslByColor = true
-        let teinte = c.groupIndex(named: "Teinte")!
+        let teinte = c.groupIndex(named: "Hue")!
         let sat = c.groupIndex(named: "Saturation")!
         c.beginChoosing(teinte)
         c.wheel(4 * 3)
         #expect(c.showsByColor)
-        #expect(c.tabs.count == 8 && c.tabs[3].label == "Vert")
+        #expect(c.tabs.count == 8 && c.tabs[3].label == "Green")
         #expect(c.activeTab == 3)
         #expect(c.rows.map(\.param.id) == ["HueAdjustmentGreen", "SaturationAdjustmentGreen", "LuminanceAdjustmentGreen"])
         #expect(c.activeRow == 0)
         c.endChoosing(teinte)
-        // Saturation reste sur la même couleur.
+        // Saturation stays on the same color.
         c.beginChoosing(sat)
         #expect(c.activeTab == 3 && c.activeRow == 1)
         c.endChoosing(sat)
@@ -159,11 +159,11 @@ private final class Box {
 
     @Test func byKindKeepsGroupsAndAddsColorDots() {
         let (c, _) = makeController()
-        let teinte = c.groupIndex(named: "Teinte")!
+        let teinte = c.groupIndex(named: "Hue")!
         c.beginChoosing(teinte)
         #expect(!c.showsByColor)
         #expect(c.tabs.count == c.groups.count)
-        #expect(c.rows.count == 8 && c.rows[0].color?.name == "Rouge")
+        #expect(c.rows.count == 8 && c.rows[0].color?.name == "Red")
     }
 
     @Test func layoutDefaultsAndRoundTrips() throws {

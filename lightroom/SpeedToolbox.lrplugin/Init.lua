@@ -1,38 +1,38 @@
--- Serveur du plugin : deux sockets locaux et une boucle de veille.
+-- Plugin server: two local sockets and a wait loop.
 --
--- Le SDK n'offre que des sockets à sens unique, et c'est le plugin qui écoute :
---   127.0.0.1:58761  l'app écrit, le plugin lit   (commandes)
---   127.0.0.1:58762  le plugin écrit, l'app lit   (valeurs, module)
--- Une ligne par message, terminée par \n.
+-- The SDK only offers one-way sockets, and it is the plugin that listens:
+--   127.0.0.1:58761  the app writes, the plugin reads   (commands)
+--   127.0.0.1:58762  the plugin writes, the app reads   (values, module)
+-- One line per message, terminated by \n.
 --
--- Commandes reçues :
---   hello                    → pong + module <nom>
+-- Commands received:
+--   hello                    → pong + module <name>
 --   ping                     → pong
---   get <param>              → value <param> <v>   (et suit ce réglage)
---   add <param> <delta>      → value <param> <v>   (borné à la plage du réglage)
+--   get <param>              → value <param> <v>   (and follows this setting)
+--   add <param> <delta>      → value <param> <v>   (clamped to the setting's range)
 --   set <param> <v>          → value <param> <v>
 --   reset <param>            → value <param> <v>
---   do <action> [arg]       → done <action>   (voir doAction)
---   presets                  → presets\t<nom>\t<nom>…   (fige les réglages d'origine)
---   curve-get <canal>        → curve <canal> x,y;x,y…   (canal : rgb, red, green, blue)
---   curve-set <canal> x,y;…  applique la courbe (applyDevelopSettings)
---   preset-preview <n>       applique le préréglage n en une transaction annulable → preview-done <n>
---   preset-apply <n>         applique le préréglage n (sans aperçu)
---   preset-name <Dossier · Nom>  applique ce préréglage aux photos sélectionnées
---   preset-names             presetnames\t<nom>… (tous les préréglages, sans toucher à la photo)
---   preset-commit <n>        valide l'aperçu (appliqué aussi aux autres photos sélectionnées) / preset-cancel
--- Messages envoyés spontanément :
---   module <nom>             au changement de module (library, develop…)
---   tool <nom>               outil de développement actif (loupe, crop, masking… ; none hors Développement)
---   range <param> <min> <max>  bornes réelles d'un réglage (une fois par réglage)
---   value <param> <v>        quand un réglage suivi change (souris comprise)
---   error <texte>
+--   do <action> [arg]       → done <action>   (see doAction)
+--   presets                  → presets\t<name>\t<name>…   (freezes the original settings)
+--   curve-get <channel>      → curve <channel> x,y;x,y…   (channel: rgb, red, green, blue)
+--   curve-set <channel> x,y;…  applies the curve (applyDevelopSettings)
+--   preset-preview <n>       applies preset n in one undoable transaction → preview-done <n>
+--   preset-apply <n>         applies preset n (no preview)
+--   preset-name <Folder · Name>  applies this preset to the selected photos
+--   preset-names             presetnames\t<name>… (all presets, without touching the photo)
+--   preset-commit <n>        confirms the preview (also applied to the other selected photos) / preset-cancel
+-- Messages sent spontaneously:
+--   module <name>            when the module changes (library, develop…)
+--   tool <name>              active develop tool (loupe, crop, masking… ; none outside Develop)
+--   range <param> <min> <max>  real bounds of a setting (once per setting)
+--   value <param> <v>        when a followed setting changes (mouse included)
+--   error <text>
 --
--- Aucun require : sur ce Lightroom, require échoue pour tout module du plugin
--- (« Could not load toolkit script »). L'état visible par le menu (Status.lua)
--- et l'arrêt (Shutdown.lua) passent par les préférences du plugin (LrPrefs) :
---   generation   chaque démarrage l'incrémente ; une boucle d'une autre génération s'arrête
---   phase, lastError, appConnected, heartbeat (os.time, toutes les 2 s)
+-- No require: on this Lightroom, require fails for any plugin module
+-- ("Could not load toolkit script"). The state shown by the menu (Status.lua)
+-- and the shutdown (Shutdown.lua) go through the plugin preferences (LrPrefs):
+--   generation   each start increments it; a loop from another generation stops
+--   phase, lastError, appConnected, heartbeat (os.time, every 2 s)
 
 local LrTasks = import 'LrTasks'
 local LrSocket = import 'LrSocket'
@@ -52,7 +52,7 @@ local function setStatus(phase, err)
   if err ~= nil then P.lastError = err end
 end
 
--- Trace en Lua pur (io.open), indépendante de LrLogger.
+-- Trace in pure Lua (io.open), independent of LrLogger.
 local tracePath = nil
 pcall(function()
   tracePath = LrPathUtils.child(LrPathUtils.getStandardFilePath('home'),
@@ -72,7 +72,7 @@ local Trace = {
   end,
 }
 P.tracePath = tracePath
-Trace.write('Init.lua exécuté')
+Trace.write('Init.lua executed')
 
 local COMMAND_PORT = 58761
 local EVENT_PORT = 58762
@@ -81,7 +81,7 @@ local function send(line)
   local sender = ST.sender
   if sender then
     local ok, err = pcall(function() sender:send(line .. '\n') end)
-    if not ok then Trace.write('envoi impossible : ' .. tostring(err)) end
+    if not ok then Trace.write('send failed: ' .. tostring(err)) end
   end
 end
 
@@ -89,8 +89,8 @@ local function currentModule()
   return LrApplicationView.getCurrentModuleName() or 'unknown'
 end
 
--- Les réglages locaux (masques) s'appellent « local_Exposure » ou « local_Exposure2012 »
--- selon la version : on essaie les deux et on retient celui qui répond.
+-- Local settings (masks) are called "local_Exposure" or "local_Exposure2012"
+-- depending on the version: we try both and keep the one that answers.
 local resolved = {}
 local rangeSent = {}
 
@@ -136,13 +136,13 @@ local function clamp(param, v)
   return v
 end
 
--- Actions ponctuelles (touches du Speed Editor) : tri, navigation, outils.
+-- One-off actions (Speed Editor keys): culling, navigation, tools.
 local labels = { red = true, yellow = true, green = true, blue = true, purple = true, none = true }
 local tools = { loupe = true, crop = true, dust = true, redeye = true, masking = true, gradient = true, circularGradient = true, localized = true }
 
--- Recadrage à un format : « crop-ratio 4:5 » (le sens suit la photo) ou « crop-ratio original ».
--- Rectangle centré le plus grand possible ; la taille de la photo est déduite de
--- ses dimensions recadrées et du recadrage actuel (valable avec un angle de 0).
+-- Crop to a ratio: "crop-ratio 4:5" (orientation follows the photo) or "crop-ratio original".
+-- Largest possible centered rectangle; the photo size is deduced from
+-- its cropped dimensions and the current crop (valid with an angle of 0).
 local function cropRatio(arg)
   if not inDevelop() then return end
   local function setv(p, v) pcall(LrDevelopController.setValue, p, v) end
@@ -176,9 +176,9 @@ local function cropRatio(arg)
   if not ok then send('error crop-ratio ' .. tostring(err)) end
 end
 
--- Courbe des tonalités : lecture et écriture par canal (rgb, red, green, blue).
--- Les points sont envoyés « x,y;x,y » (0 à 255). L'écriture passe par
--- applyDevelopSettings ; le dernier envoi gagne pendant qu'une écriture est en cours.
+-- Tone curve: read and write per channel (rgb, red, green, blue).
+-- Points are sent as "x,y;x,y" (0 to 255). Writing goes through
+-- applyDevelopSettings; the last send wins while a write is in progress.
 local curveKeys = { rgb = 'ToneCurvePV2012', red = 'ToneCurvePV2012Red', green = 'ToneCurvePV2012Green', blue = 'ToneCurvePV2012Blue' }
 local curveWanted = nil
 local curveWorker = false
@@ -224,7 +224,7 @@ local function curveSet(channel, text)
       local ok, err = LrTasks.pcall(function()
         local photo = catalog:getTargetPhoto()
         if not photo then error('no-photo') end
-        catalog:withWriteAccessDo('Speed Toolbox : courbe', function()
+        catalog:withWriteAccessDo('Speed Toolbox: curve', function()
           local settings = {}
           settings[want.key] = want.flat
           settings.ToneCurveName2012 = 'Custom'
@@ -266,7 +266,7 @@ local function doAction(action, arg)
     if not inDevelop() then return end
     LrDevelopController.resetAllDevelopAdjustments()
   elseif action == 'crop-ratio' then
-    -- Les lectures de métadonnées doivent se faire dans une tâche.
+    -- Metadata reads must happen inside a task.
     LrTasks.startAsyncTask(function() cropRatio(arg) end)
   elseif action == 'rotate' then
     if arg ~= 'left' and arg ~= 'right' then send('error bad-rotate ' .. tostring(arg)) return end
@@ -275,7 +275,7 @@ local function doAction(action, arg)
         local catalog = LrApplication.activeCatalog()
         local photo = catalog:getTargetPhoto()
         if not photo then return end
-        catalog:withWriteAccessDo('Speed Toolbox : pivoter', function()
+        catalog:withWriteAccessDo('Speed Toolbox: rotate', function()
           if arg == 'left' then photo:rotateLeft() else photo:rotateRight() end
         end)
       end)
@@ -292,19 +292,19 @@ local function doAction(action, arg)
   send('done ' .. action)
 end
 
--- Préréglages avec aperçu : on applique le préréglage sur la photo et on
--- repart des réglages d'origine à chaque changement ; annuler les rétablit.
+-- Presets with preview: the preset is applied to the photo as a single
+-- undoable step (see below).
 local presetList = {}
 local originalSettings = nil
 local previewPhoto = nil
-local targetPhotos = {} -- photos sélectionnées à l'ouverture : le préréglage validé s'applique à toutes
-local wantedPreview = nil -- numéro voulu (0 = origine) ; le dernier demandé gagne
+local targetPhotos = {} -- photos selected at opening: the confirmed preset is applied to all of them
+local wantedPreview = nil -- wanted number (0 = original); the last one requested wins
 local previewWorker = false
 
--- L'aperçu est UNE seule transaction annulable : l'application la défait elle-même
--- (Édition > Annuler) avant l'aperçu suivant, ce qui ne laisse ni trace dans
--- l'historique ni masque ou réglage résiduel. Le plugin applique, puis répond
--- « preview-done n » ; il ne revient jamais en arrière tout seul.
+-- The preview is ONE undoable transaction: the app undoes it itself
+-- (Edit > Undo) before the next preview, which leaves no trace in the
+-- history and no residual mask or setting. The plugin applies, then answers
+-- "preview-done n"; it never goes back on its own.
 local function runPreviewWorker()
   if previewWorker then return end
   previewWorker = true
@@ -315,12 +315,12 @@ local function runPreviewWorker()
       wantedPreview = nil
       if previewPhoto and want > 0 and presetList[want] then
         local ok, err = LrTasks.pcall(function()
-          catalog:withWriteAccessDo('Speed Toolbox : aperçu de préréglage', function()
+          catalog:withWriteAccessDo('Speed Toolbox: preset preview', function()
             previewPhoto:applyDevelopPreset(presetList[want].preset)
           end)
         end)
         if ok then send('preview-done ' .. want)
-        else Trace.write('aperçu impossible : ' .. tostring(err)) send('error preview ' .. tostring(err)) end
+        else Trace.write('preview failed: ' .. tostring(err)) send('error preview ' .. tostring(err)) end
       end
     end
     previewWorker = false
@@ -360,14 +360,14 @@ local function applyToPhotos(n, onlyOthers)
     local photo = previewPhoto
     if not photo then send('error no-photo') return end
     local ok, err = LrTasks.pcall(function()
-      LrApplication.activeCatalog():withWriteAccessDo('Speed Toolbox : préréglage', function()
+      LrApplication.activeCatalog():withWriteAccessDo('Speed Toolbox: preset', function()
         if not onlyOthers then photo:applyDevelopPreset(presetList[n].preset) end
         for _, other in ipairs(targetPhotos) do
           if other ~= photo then other:applyDevelopPreset(presetList[n].preset) end
         end
       end)
     end)
-    if not ok then Trace.write('préréglage impossible : ' .. tostring(err)) send('error preset ' .. tostring(err)) end
+    if not ok then Trace.write('preset failed: ' .. tostring(err)) send('error preset ' .. tostring(err)) end
   end)
 end
 
@@ -384,7 +384,7 @@ local function allPresetNames()
   return names
 end
 
--- Applique le préréglage de ce nom (« Dossier · Nom ») aux photos sélectionnées.
+-- Applies the preset of this name ("Folder · Name") to the selected photos.
 local function applyPresetNamed(name)
   LrTasks.startAsyncTask(function()
     local catalog = LrApplication.activeCatalog()
@@ -400,16 +400,16 @@ local function applyPresetNamed(name)
     end
     if not found then send('error preset-not-found') return end
     local ok, err = LrTasks.pcall(function()
-      catalog:withWriteAccessDo('Speed Toolbox : préréglage', function()
+      catalog:withWriteAccessDo('Speed Toolbox: preset', function()
         for _, photo in ipairs(photos) do photo:applyDevelopPreset(found) end
       end)
     end)
-    if not ok then Trace.write('préréglage impossible : ' .. tostring(err)) send('error preset ' .. tostring(err)) end
+    if not ok then Trace.write('preset failed: ' .. tostring(err)) send('error preset ' .. tostring(err)) end
   end)
 end
 
 local function endPresets(keep, n)
-  -- Valider : le dernier aperçu demandé finit de s'appliquer, puis on l'étend aux autres photos choisies.
+  -- Confirm: the last requested preview finishes applying, then it is extended to the other chosen photos.
   if keep and n and n > 0 and #targetPhotos > 1 then
     LrTasks.startAsyncTask(function()
       while previewWorker or wantedPreview ~= nil do LrTasks.sleep(0.05) end
@@ -497,9 +497,9 @@ local function handle(line)
   end
 end
 
--- Chaque socket se relance lui-même (socket:reconnect()). Ne JAMAIS fermer un
--- socket avec close() depuis la boucle : la fermeture attend la fin de
--- l'écoute (jusqu'à 10 s) et fige toute l'interface de Lightroom.
+-- Each socket relaunches itself (socket:reconnect()). NEVER close a
+-- socket with close() from the loop: closing waits for the end of
+-- the listening (up to 10 s) and freezes Lightroom's whole interface.
 local function rebindOnLoss(socket, err)
   if ST.running and (err == nil or err == 'timeout' or err == 'closed') then
     pcall(function() socket:reconnect() end)
@@ -513,11 +513,11 @@ local function start(plugin, reason)
   ST.watched = {}
   P.lastError = nil
   P.appConnected = false
-  setStatus('démarrage (' .. tostring(reason) .. ')')
-  Trace.write('start ' .. tostring(reason) .. ', génération ' .. myGeneration)
+  setStatus('starting (' .. tostring(reason) .. ')')
+  Trace.write('start ' .. tostring(reason) .. ', generation ' .. myGeneration)
 
   LrTasks.startAsyncTask(function()
-    LrTasks.sleep(0.6) -- laisse l'ancienne boucle libérer les ports
+    LrTasks.sleep(0.6) -- lets the old loop release the ports
     if P.generation ~= myGeneration then return end
     ST.running = true
 
@@ -530,7 +530,7 @@ local function start(plugin, reason)
         mode = 'receive',
         onConnected = function()
           P.appConnected = true
-          Trace.write('app connectée (commandes)')
+          Trace.write('app connected (commands)')
         end,
         onMessage = function(_, message)
           local ok, err = LrTasks.pcall(handle, message)
@@ -538,15 +538,15 @@ local function start(plugin, reason)
         end,
         onClosed = function(socket)
           P.appConnected = false
-          Trace.write('app partie (commandes)')
+          Trace.write('app gone (commands)')
           rebindOnLoss(socket, nil)
         end,
         onError = function(socket, err)
-          if err ~= 'timeout' then Trace.write('erreur socket commandes : ' .. tostring(err)) end
+          if err ~= 'timeout' then Trace.write('commands socket error: ' .. tostring(err)) end
           rebindOnLoss(socket, err)
         end,
       }
-      Trace.write('port ' .. COMMAND_PORT .. ' ouvert')
+      Trace.write('port ' .. COMMAND_PORT .. ' open')
 
       setStatus('ouverture du port ' .. EVENT_PORT)
       ST.sender = LrSocket.bind {
@@ -555,28 +555,28 @@ local function start(plugin, reason)
         port = EVENT_PORT,
         mode = 'send',
         onConnected = function()
-          Trace.write('app connectée (événements)')
+          Trace.write('app connected (events)')
           ST.lastTool = nil
           send('module ' .. currentModule())
         end,
         onClosed = function(socket)
-          Trace.write('app partie (événements)')
+          Trace.write('app gone (events)')
           rebindOnLoss(socket, nil)
         end,
         onError = function(socket, err)
-          if err ~= 'timeout' then Trace.write('erreur socket événements : ' .. tostring(err)) end
+          if err ~= 'timeout' then Trace.write('events socket error: ' .. tostring(err)) end
           rebindOnLoss(socket, err)
         end,
       }
-      Trace.write('port ' .. EVENT_PORT .. ' ouvert')
+      Trace.write('port ' .. EVENT_PORT .. ' open')
 
-      setStatus('observateur des réglages')
+      setStatus('settings observer')
       LrDevelopController.addAdjustmentChangeObserver(context, ST, function()
         for param in pairs(ST.watched) do pushValue(param) end
       end)
 
-      setStatus('en écoute')
-      Trace.write('serveur démarré')
+      setStatus('listening')
+      Trace.write('server started')
       local lastModule = nil
       local lastBeat = 0
       while ST.running and P.generation == myGeneration do
@@ -604,20 +604,20 @@ local function start(plugin, reason)
 
       ST.sender = nil
       receiver:close()
-      if P.generation == myGeneration then setStatus('arrêté') end
-      Trace.write('serveur arrêté (génération ' .. myGeneration .. ')')
+      if P.generation == myGeneration then setStatus('stopped') end
+      Trace.write('server stopped (generation ' .. myGeneration .. ')')
     end)
     if not ok then
       ST.running = false
-      setStatus('échec : ' .. tostring(P.phase), tostring(err))
-      Trace.write('erreur : ' .. tostring(err))
+      setStatus('failure: ' .. tostring(P.phase), tostring(err))
+      Trace.write('error: ' .. tostring(err))
     end
   end)
 end
 
 
-local ok, err = pcall(start, _PLUGIN, 'démarrage de Lightroom')
+local ok, err = pcall(start, _PLUGIN, 'Lightroom startup')
 if not ok then
   P.lastError = tostring(err)
-  Trace.write('Init.lua : erreur ' .. tostring(err))
+  Trace.write('Init.lua: error ' .. tostring(err))
 end

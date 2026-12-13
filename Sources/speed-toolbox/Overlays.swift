@@ -3,19 +3,19 @@ import SpeedEditorKit
 import SwiftUI
 import ToolboxCore
 
-/// Fenêtre d'affichage non activante, au-dessus du plein écran.
-/// Reçoit le clic même quand l'app n'est pas au premier plan (Lightroom reste devant).
+/// Non-activating display window, above full screen.
+/// Receives clicks even when the app is not frontmost (Lightroom stays in front).
 private final class ClickThroughHost<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// Taille des panneaux, réglable dans les Réglages.
+/// Panel size, adjustable in the Settings.
 final class PanelScale: ObservableObject {
     static let shared = PanelScale()
     @Published var k: CGFloat = 0.8
 }
 
-/// Dessine le contenu à l'échelle choisie, sans flou (c'est du vecteur), et prend la taille réduite.
+/// Draws the content at the chosen scale, without blur (it is vector), and takes the reduced size.
 struct Scaled<C: View>: View {
     @ObservedObject var scale = PanelScale.shared
     let content: C
@@ -37,14 +37,14 @@ nonisolated(unsafe) var overlayPlacementMode = "anchored"
 final class OverlayPanel<Content: View> {
     let panel: NSPanel
     let host: NSHostingView<Scaled<Content>>
-    /// Nom sous lequel la position choisie par l'utilisateur est retenue ; nil = jamais déplaçable.
+    /// Name under which the user's chosen position is remembered; nil = never movable.
     let id: String?
-    /// « anchored » : à gauche de l'écran, ou là où l'utilisateur l'a laissé ; « mouse » : près de la souris.
+    /// "anchored": on the left of the screen, or where the user left it; "mouse": near the mouse.
     private var programmatic = false
-    /// Vrai : le panneau reçoit la souris (roues d'étalonnage). Sinon la souris le traverse.
+    /// True: the panel receives the mouse (grading wheels). Otherwise the mouse goes through it.
     var interactive: Bool { get { !panel.ignoresMouseEvents } set { panel.ignoresMouseEvents = !newValue } }
 
-    /// `id` non nil : le panneau se déplace en le tirant par son fond, et sa position est mémorisée.
+    /// non-nil `id`: the panel moves by dragging its background, and its position is remembered.
     init(_ content: Content, id: String? = nil) {
         self.id = id
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
@@ -74,7 +74,7 @@ final class OverlayPanel<Content: View> {
 
     enum Placement { case nearMouse, center, topCenter, bottomRight }
 
-    /// Oublie toutes les positions retenues.
+    /// Forgets all remembered positions.
     static func resetSavedPositions() {
         for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("panelPos.") {
             UserDefaults.standard.removeObject(forKey: k)
@@ -98,7 +98,7 @@ final class OverlayPanel<Content: View> {
                NSScreen.screens.contains(where: { $0.visibleFrame.contains(NSPoint(x: saved[0] + 20, y: saved[1] - 20)) }) {
                 o = NSPoint(x: saved[0], y: saved[1] - size.height)
             } else {
-                // Par défaut : le bord gauche de l'écran, hors de la photo, un peu sous le haut.
+                // Default: the left edge of the screen, off the photo, a little below the top.
                 o = NSPoint(x: f.minX + 16, y: f.maxY - 90 - size.height)
             }
         } else {
@@ -117,7 +117,7 @@ final class OverlayPanel<Content: View> {
         panel.level = .screenSaver
     }
 
-    /// Garde le haut en place quand le contenu change de taille.
+    /// Keeps the top in place when the content changes size.
     func relayout() {
         guard panel.isVisible else { return }
         let size = host.fittingSize
@@ -180,7 +180,7 @@ struct QuickMenuView: View {
                             Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.vertical, 4)
                         }
                     }
-                    Text("Molette ou \(m.opener.label) : ligne suivante · \(m.opener.label) tenu : valider · ESC : fermer")
+                    Text("Wheel or \(m.opener.label): next row · \(m.opener.label) held: confirm · ESC: close")
                         .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
                         .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
                 }
@@ -198,14 +198,14 @@ struct QuickMenuView: View {
     }
 }
 
-// MARK: Préréglages
+// MARK: Presets
 
 struct PresetBrowserView: View {
     let engine: Engine
     let hover: HoverMap
     private let visible = 9
 
-    /// « Dossier · Nom » → (dossier, nom). Le nom passe en premier : c'est lui qu'on cherche.
+    /// "Folder · Name" → (folder, name). The name comes first: it is what we look for.
     private func split(_ full: String) -> (folder: String, name: String) {
         guard let r = full.range(of: " · ") else { return ("", full) }
         return (String(full[..<r.lowerBound]), String(full[r.upperBound...]))
@@ -216,7 +216,7 @@ struct PresetBrowserView: View {
             if let p = engine.presets {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(p.onlyFavorites ? "Préréglages favoris" : "Préréglages").font(.system(size: 12, weight: .semibold))
+                        Text(p.onlyFavorites ? "Favorite presets" : "Presets").font(.system(size: 12, weight: .semibold))
                         Spacer()
                         if !p.loading {
                             Text("\(p.highlight) / \(p.count)").font(.system(size: 11, design: .monospaced)).opacity(0.7)
@@ -224,7 +224,7 @@ struct PresetBrowserView: View {
                     }
                     .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 8)
                     if p.loading {
-                        Text("Chargement de la liste…").font(.system(size: 13)).foregroundStyle(Color(white: 0.63))
+                        Text("Loading the list…").font(.system(size: 13)).foregroundStyle(Color(white: 0.63))
                             .padding(.horizontal, 10).frame(height: 32)
                     } else {
                         let rows = p.rows
@@ -252,7 +252,7 @@ struct PresetBrowserView: View {
                             .onDisappear { hover.rows[i] = nil }
                         }
                     }
-                    Text("Molette ou souris : parcourir · \(p.applyKey?.label ?? "(aucune touche)") : appliquer · DIS : favori · \(p.opener?.label ?? "touche") : suivant (tenu : appliquer) · ESC : fermer")
+                    Text("Wheel or mouse: browse · \(p.applyKey?.label ?? "(no key)") : apply · DIS: favorite · \(p.opener?.label ?? "key"): next (held: apply) · ESC: close")
                         .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
@@ -311,7 +311,7 @@ struct ComposeView: View {
                         .background(RoundedRectangle(cornerRadius: 8).fill(on ? purple : Color.clear))
                         .foregroundStyle(on ? Color.white : Color(white: 0.84))
                     }
-                    Text("CAM 1 à 7 : choisir · molette : régler · ROLL tenu : précis · ESC : annuler · touche d'ouverture : valider")
+                    Text("CAM 1 to 7: choose · wheel: adjust · ROLL held: fine · ESC: cancel · opener key: confirm")
                         .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
@@ -330,7 +330,7 @@ struct ComposeView: View {
     }
 }
 
-// MARK: Courbe des tonalités
+// MARK: Tone curve
 
 struct CurveView: View {
     let engine: Engine
@@ -350,11 +350,11 @@ struct CurveView: View {
             if let c = engine.curve {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 4) {
-                        Text("Courbe").font(.system(size: 13, weight: .semibold))
+                        Text("Curve").font(.system(size: 13, weight: .semibold))
                         Spacer()
                         ForEach(Array(Engine.CurveEditor.channels.enumerated()), id: \.offset) { i, ch in
                             let on = ch == c.channel
-                            Text(["RVB", "R", "V", "B"][i])
+                            Text(["RGB", "R", "G", "B"][i])
                                 .font(.system(size: 11, weight: .semibold))
                                 .frame(width: 34, height: 24)
                                 .background(Capsule().fill(on ? tint(ch).opacity(0.9) : Color.white.opacity(0.08)))
@@ -365,7 +365,7 @@ struct CurveView: View {
                         RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35))
                         Canvas { ctx, size in draw(c, ctx, size) }
                         if c.loading {
-                            Text("Lecture de la courbe…").font(.system(size: 12)).foregroundStyle(Color(white: 0.6))
+                            Text("Reading the curve…").font(.system(size: 12)).foregroundStyle(Color(white: 0.6))
                         }
                     }
                     .frame(width: plot, height: plot)
@@ -380,9 +380,9 @@ struct CurveView: View {
                     }
                     .font(.system(size: 12)).foregroundStyle(Color(white: 0.75))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("SHTL : hauteur · JOG : choisir le point · SCRL : position")
-                        Text("CAM 1–4 : canal · CAM 7 : ajouter · CAM 8 : retirer · CUT : remettre droite")
-                        Text("\(c.opener?.label ?? "Touche") : valider · ESC : annuler")
+                        Text("SHTL: height · JOG: choose the point · SCRL: position")
+                        Text("CAM 1–4: channel · CAM 7: add · CAM 8: remove · CUT: straighten")
+                        Text("\(c.opener?.label ?? "Key"): confirm · ESC: cancel")
                     }
                     .font(.system(size: 10.5)).foregroundStyle(Color(white: 0.56))
                 }
@@ -431,7 +431,7 @@ struct CurveView: View {
     }
 }
 
-// MARK: Roues d'étalonnage
+// MARK: Grading wheels
 
 struct GradeView: View {
     let engine: Engine
@@ -443,7 +443,7 @@ struct GradeView: View {
             if let g = engine.grade {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("Étalonnage").font(.system(size: 13, weight: .semibold))
+                        Text("Grading").font(.system(size: 13, weight: .semibold))
                         Spacer()
                         Text(Engine.GradeEditor.wheels[g.selected].name).font(.system(size: 12)).foregroundStyle(Color(white: 0.7))
                     }
@@ -453,9 +453,9 @@ struct GradeView: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Souris : cliquer ou glisser dans une roue · CAM 1–4 : choisir la roue")
-                        Text("SHTL : teinte · SCRL : saturation · JOG : luminance · ROLL : précis")
-                        Text("CUT : réinitialiser la roue · STOP/PLAY : valider · ESC : annuler")
+                        Text("Mouse: click or drag in a wheel · CAM 1–4: choose the wheel")
+                        Text("SHTL: hue · SCRL: saturation · JOG: luminance · ROLL: fine")
+                        Text("CUT: reset the wheel · STOP/PLAY: confirm · ESC: cancel")
                     }
                     .font(.system(size: 10.5)).foregroundStyle(Color(white: 0.56))
                 }
@@ -499,7 +499,7 @@ struct GradeView: View {
                 }
                 .onEnded { _ in engine.gradeDragging = false })
             Text(w.name).font(.system(size: 11, weight: selected ? .semibold : .regular))
-            Text("T \(Int(hue.rounded()))° · S \(Int(sat.rounded()))")
+            Text("H \(Int(hue.rounded()))° · S \(Int(sat.rounded()))")
                 .font(.system(size: 10, design: .monospaced)).foregroundStyle(Color(white: 0.7))
             Text("L \(lum > 0 ? "+" : "")\(Int(lum.rounded()))")
                 .font(.system(size: 10, design: .monospaced)).foregroundStyle(Color(white: 0.7))
@@ -510,7 +510,7 @@ struct GradeView: View {
     }
 }
 
-// MARK: Notification brève
+// MARK: Brief notification
 
 final class ToastModel: ObservableObject {
     @Published var text = ""
@@ -533,7 +533,7 @@ struct ToastView: View {
     }
 }
 
-// MARK: Carte des touches
+// MARK: Key Map
 
 struct KeyMapView: View {
     let engine: Engine
@@ -541,9 +541,9 @@ struct KeyMapView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Carte des touches · \(engine.profile.name)").font(.system(size: 15, weight: .semibold))
+                Text("Key Map · \(engine.profile.name)").font(.system(size: 15, weight: .semibold))
                 Spacer()
-                Text("Relâchez FULL VIEW pour fermer").font(.system(size: 12)).foregroundStyle(Color(white: 0.56))
+                Text("Release FULL VIEW to close").font(.system(size: 12)).foregroundStyle(Color(white: 0.56))
             }
             SpeedEditorLayout(scale: mapScale, wheel: { legend }) { key, size in
                 let shifted = engine.shiftKey != nil
@@ -565,13 +565,13 @@ struct KeyMapView: View {
     private var legend: some View {
         VStack(spacing: 6) {
             Text(engine.wheelRole.label).font(.system(size: 12 * textZoom, weight: .semibold)).multilineTextAlignment(.center)
-            Text(engine.shiftKey.map { "\($0.label) tenu : voici ce que font les autres touches. Rien n'est envoyé." }
-                 ?? "Appuyez sur STOP/PLAY pour voir la couche du pouce. Aucune touche n'agit tant que la carte est affichée. En jaune : double appui, appui long ou touche tenue.")
+            Text(engine.shiftKey.map { "\($0.label) held: here is what the other keys do. Nothing is sent." }
+                 ?? "Press STOP/PLAY to see the thumb layer. No key acts while the map is shown. In yellow: double press, long press or held key.")
                 .font(.system(size: 10 * textZoom)).foregroundStyle(yellow.opacity(0.85)).multilineTextAlignment(.center)
         }
     }
 
-    /// La carte occupe presque tout l'écran, combinaisons comprises.
+    /// The map takes up almost the whole screen, combinations included.
     private var mapScale: CGFloat {
         let f = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         let extra: CGFloat = engine.profile.combos.isEmpty ? 90 : 190
@@ -596,7 +596,7 @@ struct KeyMapView: View {
         HStack(alignment: .top, spacing: 22) {
             ForEach(comboGroups, id: \.held) { g in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Tenir " + g.held).font(.system(size: 12, weight: .semibold)).foregroundStyle(yellow)
+                    Text("Hold " + g.held).font(.system(size: 12, weight: .semibold)).foregroundStyle(yellow)
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(Array(stride(from: 0, to: g.items.count, by: 6)), id: \.self) { i in
                             VStack(alignment: .leading, spacing: 2) {
@@ -613,15 +613,15 @@ struct KeyMapView: View {
     }
 }
 
-// MARK: Panneau de développement complet
+// MARK: Full Develop Panel
 
-/// Positions des lignes du panneau complet (par identifiant de curseur) et de sa zone visible, pour le survol.
+/// Positions of the full panel's rows (by slider identifier) and of its visible area, for hover.
 final class FullHoverMap {
     var rows: [String: CGRect] = [:]
     var viewport = CGRect.zero
-    /// Zone du graphe de la courbe, dans le repère du panneau.
+    /// Area of the curve graph, in the panel's coordinate space.
     var curveRect = CGRect.zero
-    /// Rayon de saisie d'un point, en unités de courbe (≈ 10 px).
+    /// Grab radius of a point, in curve units (≈ 10 px).
     var hitRadius: Double { curveRect.width > 0 ? 10 / Double(curveRect.width) * 255 : 10 }
     func curveUnits(_ p: CGPoint) -> (x: Double, y: Double)? {
         guard curveRect.width > 0, viewport.contains(p), curveRect.contains(p) else { return nil }
@@ -652,9 +652,9 @@ struct FullPanelView: View {
                 let activeID = engine.panel.activeParam.id
                 VStack(spacing: 0) {
                     HStack {
-                        Text("Développement").font(.system(size: 12, weight: .semibold))
+                        Text("Develop").font(.system(size: 12, weight: .semibold))
                         Spacer()
-                        Text("Survoler + molette · double-clic : zéro")
+                        Text("Hover + wheel · double-click: zero")
                             .font(.system(size: 10.5)).foregroundStyle(Color(white: 0.56))
                     }
                     .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 6)
@@ -677,7 +677,7 @@ struct FullPanelView: View {
                                 }
                                 .buttonStyle(.plain)
                                 if open {
-                                    if section.0 == "Courbe des tonalités" { curveEditor }
+                                    if section.0 == "Tone curve" { curveEditor }
                                     ForEach(section.1, id: \.id) { p in row(p, active: p.id == activeID) }
                                 }
                             }
@@ -714,7 +714,7 @@ struct FullPanelView: View {
         }
     }
 
-    /// Courbe des tonalités comme dans Lightroom : canaux, clic pour ajouter, glissé, double-clic pour retirer.
+    /// Tone curve like in Lightroom: channels, click to add, drag, double-click to remove.
     private var curveEditor: some View {
         let c = engine.fullCurve
         let tn = tint(c.channel)
@@ -723,7 +723,7 @@ struct FullPanelView: View {
                 ForEach(Array(Engine.CurveEditor.channels.enumerated()), id: \.offset) { i, ch in
                     let on = ch == c.channel
                     Button { engine.selectFullCurveChannel(ch) } label: {
-                        Text(["RVB", "Rouge", "Vert", "Bleu"][i])
+                        Text(["RGB", "Red", "Green", "Blue"][i])
                             .font(.system(size: 10.5, weight: .semibold))
                             .frame(maxWidth: .infinity).frame(height: 20)
                             .background(Capsule().fill(on ? tint(ch).opacity(0.9) : Color.white.opacity(0.08)))
@@ -743,7 +743,7 @@ struct FullPanelView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35))
                 Canvas { ctx, size in drawCurve(c, tn, ctx, size) }
-                if c.loading { Text("Lecture de la courbe…").font(.system(size: 11)).foregroundStyle(Color(white: 0.6)) }
+                if c.loading { Text("Reading the curve…").font(.system(size: 11)).foregroundStyle(Color(white: 0.6)) }
             }
             .frame(width: plot, height: plot)
             .contentShape(Rectangle())
@@ -767,10 +767,10 @@ struct FullPanelView: View {
             HStack {
                 if !c.loading, c.selected < c.points.count {
                     let p = c.points[c.selected]
-                    Text("Entrée \(Int(p.x.rounded())) · Sortie \(Int(p.y.rounded()))").monospacedDigit()
+                    Text("Input \(Int(p.x.rounded())) · Output \(Int(p.y.rounded()))").monospacedDigit()
                 }
                 Spacer()
-                Text("Clic : point · double-clic : retirer").foregroundStyle(Color(white: 0.5))
+                Text("Click: point · double-click: remove").foregroundStyle(Color(white: 0.5))
             }
             .font(.system(size: 10.5)).foregroundStyle(Color(white: 0.7))
             .frame(width: plot)

@@ -1,23 +1,23 @@
 import Foundation
 
-/// Rôle de la molette (LED SHTL / JOG / SCRL).
+/// Wheel role (SHTL / JOG / SCRL LED).
 public enum WheelRole: String, Codable, Sendable, CaseIterable {
     case adjust, navigate, scroll
 
     public var label: String {
         switch self {
-        case .adjust: "Molette : réglage"
-        case .navigate: "Molette : navigation"
-        case .scroll: "Molette : défilement"
+        case .adjust: "Wheel: adjust"
+        case .navigate: "Wheel: navigate"
+        case .scroll: "Wheel: scroll"
         }
     }
 }
 
-/// Raccourci clavier décrit par ses caractères : « ⇧⌘C », « ⌘Z », « ← », « F », « esc ».
-/// La touche est retrouvée dans la disposition clavier active (AZERTY compris).
+/// Keyboard shortcut described by its characters: "⇧⌘C", "⌘Z", "←", "F", "esc".
+/// The key is found in the active keyboard layout (AZERTY included).
 public struct Shortcut: Equatable, Sendable {
     public var command = false, shift = false, option = false, control = false
-    /// Un caractère (« c », « \\ ») ou une touche nommée (« ← », « esc », « space », « f1 »…).
+    /// A character ("c", "\\") or a named key ("←", "esc", "space", "f1"…).
     public var key: String
 
     public init?(_ text: String) {
@@ -41,37 +41,37 @@ public struct Shortcut: Equatable, Sendable {
     }
 }
 
-/// Ce que fait une touche. S'écrit en texte dans la configuration :
+/// What a key does. Written as text in the configuration:
 ///
-///     lr:rating 3          commande du plugin Lightroom (voir Init.lua, « do »)
-///     key:⇧⌘C              raccourci clavier
-///     reset / origin       réinitialiser le curseur / revenir à la valeur d'avant
-///     escape               fermer un menu, annuler un choix, sinon « origin »
-///     group:Lumière        (tenir) choisir un curseur du groupe
-///     fine                 (tenir) réglage précis
-///     keymap               (tenir) Carte des touches
-///     wheel:navigate       rôle de la molette (appui)
-///     wheelhold:navigate   (tenir) rôle de la molette le temps de l'appui
+///     lr:rating 3          Lightroom plugin command (see Init.lua, "do")
+///     key:⇧⌘C              keyboard shortcut
+///     reset / origin       reset the slider / go back to the previous value
+///     escape               close a menu, cancel a choice, otherwise "origin"
+///     group:Light          (hold) pick a slider of the group
+///     fine                 (hold) fine adjustment
+///     keymap               (hold) Key Map
+///     wheel:navigate       wheel role (press)
+///     wheelhold:navigate   (hold) wheel role for the duration of the press
 ///     menu:lightroom       Menu rapide
-///     macro:nom            suite d'actions définie dans « macros » de la configuration
-///     wait:200             (dans une macro) pause en millisecondes
-///     text:Bonjour         (dans une macro) saisie de texte
-///     open:https://…       ouvrir une app, un fichier ou une URL
-///     profile:next         profil suivant pour cette app
-///     presets              parcourir les préréglages Lightroom (la molette choisit, rien n'est appliqué)
-///     param:<id>           règle directement ce curseur (ex. param:Exposure2012)
-///     lrmenu:A>B>C         clique cette commande dans les menus de Lightroom (accessibilité requise)
-///     applypreset:<nom>    applique un préréglage (« Dossier · Nom ») aux photos sélectionnées
-///     presets:fav          parcourir seulement les préréglages favoris (DIS les ajoute ou les retire pendant le parcours)
-///     fullpanel            Panneau de développement complet : tous les curseurs dans l'ordre de Lightroom, à survoler
-///     compose              Mode composition : angle, déplacement, zoom du cadre ; CAM 1 à 7 choisissent la ligne
-///     preset:apply         pendant le parcours : appliquer le préréglage en surbrillance
-///     curve                Courbe des tonalités : points à la molette (voir CurveEditor)
-///     grade                Roues d'étalonnage : teinte, saturation, luminance par roue
-///     panel                épingler / libérer le Panneau flottant
-///     none                 rien (touche réservée aux combinaisons)
+///     macro:name           sequence of actions defined in the configuration's "macros"
+///     wait:200             (in a macro) pause in milliseconds
+///     text:Hello           (in a macro) typing text
+///     open:https://…       open an app, a file or a URL
+///     profile:next         next profile for this app
+///     presets              browse the Lightroom presets (the wheel chooses, nothing is applied)
+///     param:<id>           adjusts this slider directly (e.g. param:Exposure2012)
+///     lrmenu:A>B>C         clicks this command in Lightroom's menus (accessibility required)
+///     applypreset:<name>   applies a preset ("Folder · Name") to the selected photos
+///     presets:fav          browse only the favorite presets (DIS adds or removes them while browsing)
+///     fullpanel            Full Develop Panel: all sliders in Lightroom's order, hover to adjust
+///     compose              Composition mode: angle, move, zoom of the frame; CAM 1 to 7 choose the row
+///     preset:apply         while browsing: apply the highlighted preset
+///     curve                Tone curve: points with the wheel (see CurveEditor)
+///     grade                Grading wheels: hue, saturation, luminance per wheel
+///     panel                pin / release the Floating Panel
+///     none                 nothing (key reserved for combinations)
 ///
-/// Un libellé peut suivre après « | » : `key:⌘Z | Annuler`.
+/// A label may follow after "|": `key:⌘Z | Undo`.
 public enum Action: Equatable, Sendable {
     case lightroom(String)
     case shortcut(Shortcut)
@@ -82,12 +82,12 @@ public enum Action: Equatable, Sendable {
     case wheelWhileHeld(WheelRole)
     case menu(String)
     case macro(String)
-    case wait(Int)          // millisecondes, dans une macro
+    case wait(Int)          // milliseconds, in a macro
     case text(String)       // saisie de texte
-    case open(String)       // app, fichier ou URL
-    case param(String)      // un curseur précis, réglé directement à la molette
-    case lrMenu(String)     // une commande des menus de Lightroom : « Photo>Rotation>Pivoter à gauche »
-    case applyPreset(String) // un préréglage par son nom (« Dossier · Nom »), sur les photos sélectionnées
+    case open(String)       // app, file or URL
+    case param(String)      // a specific slider, adjusted directly with the wheel
+    case lrMenu(String)     // a command of Lightroom's menus: "Photo>Rotate>Rotate Left"
+    case applyPreset(String) // a preset by its name ("Folder · Name"), on the selected photos
 
     public init?(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespaces)
@@ -96,7 +96,7 @@ public enum Action: Equatable, Sendable {
         }
         if let a = arg("lr:"), !a.isEmpty { self = .lightroom(a) }
         else if let a = arg("key:"), let s = Shortcut(a) { self = .shortcut(s) }
-        else if let a = arg("group:"), !a.isEmpty { self = .group(a) }
+        else if let a = arg("group:"), !a.isEmpty { self = .group(ToolboxController.legacyGroupNames[a] ?? a) }
         else if let a = arg("wheel:"), let r = WheelRole(rawValue: a) { self = .wheel(r) }
         else if let a = arg("wheelhold:"), let r = WheelRole(rawValue: a) { self = .wheelWhileHeld(r) }
         else if let a = arg("menu:"), !a.isEmpty { self = .menu(a) }
@@ -132,7 +132,7 @@ public enum Action: Equatable, Sendable {
         }
     }
 
-    /// Actions qui agissent tant que la touche est tenue.
+    /// Actions that act as long as the key is held.
     public var isHold: Bool {
         switch self {
         case .group, .fine, .keyMap, .wheelWhileHeld: true
@@ -140,40 +140,40 @@ public enum Action: Equatable, Sendable {
         }
     }
 
-    /// Libellé par défaut, en français.
+    /// Default label, in English.
     public var label: String {
         switch self {
         case .lightroom(let c): Self.lightroomLabel(c)
         case .shortcut(let s): s.display
-        case .reset: "Réinitialiser le curseur"
-        case .origin: "Valeur d'avant le réglage"
-        case .escape: "Annuler / fermer"
-        case .group(let g): "\(g) · tenir"
-        case .fine: "Précis (tenir)"
-        case .keyMap: "Carte des touches (tenir)"
-        case .panel: "Panneau : épingler"
-        case .nextProfile: "Profil suivant"
-        case .presets: "Préréglages"
-        case .presetApply: "Appliquer le préréglage"
-        case .presetsFavorites: "Préréglages favoris"
-        case .compose: "Mode composition"
-        case .fullPanel: "Panneau de développement complet"
-        case .curve: "Courbe des tonalités"
-        case .grade: "Roues d'étalonnage"
-        case .autoAdvance: "Avance auto après note"
-        case .value: "Saisir une valeur"
-        case .hslLayout: "Classement HSL"
+        case .reset: "Reset slider"
+        case .origin: "Value before adjustment"
+        case .escape: "Cancel / close"
+        case .group(let g): "\(g) · hold"
+        case .fine: "Fine (hold)"
+        case .keyMap: "Key Map (hold)"
+        case .panel: "Panel: pin"
+        case .nextProfile: "Next profile"
+        case .presets: "Presets"
+        case .presetApply: "Apply preset"
+        case .presetsFavorites: "Favorite presets"
+        case .compose: "Composition mode"
+        case .fullPanel: "Full Develop Panel"
+        case .curve: "Tone curve"
+        case .grade: "Grading wheels"
+        case .autoAdvance: "Auto-advance after rating"
+        case .value: "Type a value"
+        case .hslLayout: "HSL layout"
         case .none: ""
         case .wheel(let r): r.label
-        case .wheelWhileHeld(let r): r.label + " (tenir)"
-        case .menu: "Menu rapide"
+        case .wheelWhileHeld(let r): r.label + " (hold)"
+        case .menu: "Quick Menu"
         case .macro(let m): "Macro \(m)"
-        case .wait(let ms): "Attendre \(ms) ms"
-        case .text(let t): "Texte « \(t) »"
-        case .open(let o): "Ouvrir \(o)"
-        case .param(let id): "Curseur : \(Catalog.param(id)?.name ?? id)"
+        case .wait(let ms): "Wait \(ms) ms"
+        case .text(let t): "Text \"\(t)\""
+        case .open(let o): "Open \(o)"
+        case .param(let id): "Slider: \(Catalog.param(id)?.name ?? id)"
         case .lrMenu(let path): path.split(separator: ">").last.map(String.init) ?? path
-        case .applyPreset(let n): "Préréglage : \(n.components(separatedBy: " · ").last ?? n)"
+        case .applyPreset(let n): "Preset: \(n.components(separatedBy: " · ").last ?? n)"
         }
     }
 
@@ -181,29 +181,29 @@ public enum Action: Equatable, Sendable {
         let p = c.split(separator: " ").map(String.init)
         let a = p.count > 1 ? p[1] : ""
         switch p.first ?? "" {
-        case "rating": return a == "0" ? "Sans étoile" : (a == "1" ? "1 étoile" : "\(a) étoiles")
-        case "pick": return "Retenir"
-        case "reject": return "Rejeter"
-        case "unflag": return "Sans marquage"
+        case "rating": return a == "0" ? "No stars" : (a == "1" ? "1 star" : "\(a) stars")
+        case "pick": return "Pick"
+        case "reject": return "Reject"
+        case "unflag": return "Unflag"
         case "label":
-            let names = ["red": "rouge", "yellow": "jaune", "green": "vert", "blue": "bleu", "purple": "violet", "none": "aucun"]
-            return "Libellé \(names[a] ?? a)"
-        case "next": return "Photo suivante"
-        case "previous": return "Photo précédente"
-        case "toggle-module": return "Biblio. / Dév."
-        case "module": return a == "develop" ? "Développement" : (a == "library" ? "Bibliothèque" : a)
-        case "autotone": return "Réglages auto"
+            let names = ["red": "red", "yellow": "yellow", "green": "green", "blue": "blue", "purple": "purple", "none": "none"]
+            return "Label \(names[a] ?? a)"
+        case "next": return "Next photo"
+        case "previous": return "Previous photo"
+        case "toggle-module": return "Library / Develop"
+        case "module": return a == "develop" ? "Develop" : (a == "library" ? "Library" : a)
+        case "autotone": return "Auto settings"
         case "tool":
-            return ["crop": "Recadrage", "masking": "Masques", "loupe": "Loupe", "dust": "Retouche", "redeye": "Yeux rouges"][a] ?? a
-        case "reset-all": return "Tout réinitialiser"
-        case "rotate": return a == "left" ? "Pivoter à gauche" : "Pivoter à droite"
-        case "crop-ratio": return a == "original" ? "Format d'origine" : "Recadrer en \(a.replacingOccurrences(of: ":", with: " × "))"
+            return ["crop": "Crop", "masking": "Masking", "loupe": "Loupe", "dust": "Spot removal", "redeye": "Red eye"][a] ?? a
+        case "reset-all": return "Reset all"
+        case "rotate": return a == "left" ? "Rotate left" : "Rotate right"
+        case "crop-ratio": return a == "original" ? "Original ratio" : "Crop to \(a.replacingOccurrences(of: ":", with: " × "))"
         default: return c
         }
     }
 }
 
-/// Action et libellé tels qu'écrits dans la configuration.
+/// Action and label as written in the configuration.
 public struct ActionSpec: Equatable, Sendable, Codable {
     public let action: Action
     public let label: String
@@ -218,7 +218,7 @@ public struct ActionSpec: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let s = try decoder.singleValueContainer().decode(String.self)
         guard let spec = ActionSpec(s) else {
-            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Action inconnue : \(s)"))
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown action: \(s)"))
         }
         self = spec
     }
@@ -228,7 +228,7 @@ public struct ActionSpec: Equatable, Sendable, Codable {
         try c.encode(text)
     }
 
-    /// Forme texte (pour réécrire la configuration).
+    /// Text form (to rewrite the configuration).
     public var text: String {
         let base: String = switch action {
         case .lightroom(let c): "lr:\(c)"

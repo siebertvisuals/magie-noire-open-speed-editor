@@ -25,7 +25,7 @@ import Testing
     #expect(s.feed(Data("elop\n\n".utf8)) == ["module develop"])
 }
 
-/// Un faux plugin : deux serveurs locaux, comme LrSocket côté Lightroom.
+/// A fake plugin: two local servers, like LrSocket on the Lightroom side.
 final class FakePlugin {
     let commands: NWListener
     let events: NWListener
@@ -44,7 +44,7 @@ final class FakePlugin {
         events.newConnectionHandler = { [unowned self] c in
             c.start(queue: .main)
             self.eventConnection = c
-            // Comme le vrai plugin (onConnected) : annonce le module dès la connexion.
+            // Like the real plugin (onConnected): announces the module as soon as connected.
             self.emit("module develop")
         }
         commands.start(queue: .main)

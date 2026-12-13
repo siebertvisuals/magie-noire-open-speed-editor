@@ -11,7 +11,7 @@ private final class Out {
     var toasts: [String] = []
 }
 
-/// Moteur avec la configuration par défaut, Lightroom au premier plan, plugin en Développement.
+/// Engine with the default configuration, Lightroom in front, plugin in Develop.
 private func lightroom() -> (Engine, Out) {
     let e = Engine()
     let o = Out()
@@ -31,11 +31,11 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     e.keyUp(k, at: t + 0.05)
 }
 
-// MARK: Actions et configuration
+// MARK: Actions and configuration
 
 @Test func parsesActionsAndLabels() {
-    #expect(ActionSpec("lr:rating 3")?.label == "3 étoiles")
-    #expect(ActionSpec("key:⇧⌘C | Copier les réglages")?.label == "Copier les réglages")
+    #expect(ActionSpec("lr:rating 3")?.label == "3 stars")
+    #expect(ActionSpec("key:⇧⌘C | Copy settings")?.label == "Copy settings")
     #expect(ActionSpec("key:⇧⌘C")?.action == .shortcut(Shortcut("⇧⌘C")!))
     #expect(Shortcut("⌥⇧⌘E")?.display == "⌥⇧⌘E")
     #expect(Shortcut("←")?.key == "←")
@@ -55,10 +55,10 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
 @Test func reportsUnknownKeyNames() {
     var c = Config.defaults
     c.profiles[0].keys["CAM 10"] = KeyBinding(press: ActionSpec("panel"))
-    #expect(c.problems() == ["Lightroom Classic : touche inconnue « CAM 10 »"])
+    #expect(c.problems() == ["Lightroom Classic: unknown key \"CAM 10\""])
 }
 
-// MARK: Types d'appui
+// MARK: Press types
 
 @Test func tapWithoutDoubleFiresImmediately() {
     let (e, o) = lightroom()
@@ -69,7 +69,7 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
 @Test func doubleTapWaitsThenFiresDouble() {
     let (e, o) = lightroom()
     tap(e, .cam6, at: 0)
-    #expect(o.sent.isEmpty) // CAM 6 a un double appui : on attend
+    #expect(o.sent.isEmpty) // CAM 6 has a double press: we wait
     tap(e, .cam6, at: 0.15)
     #expect(o.sent == [.action("unflag")])
     e.tick(at: 1)
@@ -111,7 +111,7 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     #expect(o.sent == [.action("label yellow")])
 }
 
-// MARK: Molette
+// MARK: Wheel
 
 @Test func wheelRolesFollowJogKeysAndHeldModifier() {
     let (e, o) = lightroom()
@@ -126,7 +126,7 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     tap(e, .shuttle, at: 2)
     o.sent.removeAll()
 
-    // LIVE O/WR tenu : navigation le temps de l'appui seulement.
+    // LIVE O/WR held: navigation for the duration of the press only.
     e.keyDown(.liveOverwrite, at: 3)
     #expect(e.wheelRole == .navigate)
     e.wheel(-8)
@@ -139,11 +139,11 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     let (e, _) = lightroom()
     var shown = false
     e.isPanelShown = { shown }
-    tap(e, .trimIn, at: 0)               // panneau absent : ouvre le groupe sur son curseur
+    tap(e, .trimIn, at: 0)               // panel absent: opens the group on its slider
     let first = e.panel.paramIndex
     let n = e.panel.groups[e.panel.groupIndex].params.count
     shown = true
-    for i in 1...n {                     // chaque appui : curseur suivant, puis on reboucle
+    for i in 1...n {                     // each press: next slider, then it loops
         tap(e, .trimIn, at: Double(i))
         #expect(e.panel.paramIndex == (first + i) % n)
     }
@@ -161,23 +161,23 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     #expect(o.sent == [.add("Vibrance", 2)])
 }
 
-// MARK: Menu rapide
+// MARK: Quick Menu
 
 @Test func quickMenuBrowsesSkipsSeparatorsAndRuns() {
     let (e, o) = lightroom()
     tap(e, .cam9, at: 0)
     #expect(e.menu?.highlight == 0)
-    e.wheel(4 * 4) // 4 lignes : saute le séparateur après la 4e entrée
+    e.wheel(4 * 4) // 4 rows: skips the separator after the 4th entry
     #expect(e.menu?.highlight == 5)
     e.wheel(-4)
     #expect(e.menu?.highlight == 3)
-    tap(e, .cam9, at: 1)                // rappuyer : ligne suivante (saute le séparateur)
+    tap(e, .cam9, at: 1)                // press again: next row (skips the separator)
     #expect(e.menu?.highlight == 5)
-    e.keyDown(.cam9, at: 2)             // rappuyer et tenir : valide la ligne affichée
+    e.keyDown(.cam9, at: 2)             // press again and hold: confirms the displayed row
     e.keyUp(.cam9, at: 2.6)
     #expect(e.menu == nil)
     #expect(o.shortcuts == ["⌘'"])
-    #expect(o.sent.isEmpty) // le panneau ne bouge pas pendant le menu
+    #expect(o.sent.isEmpty) // the panel does not move during the menu
 }
 
 @Test func escapeClosesQuickMenuWithoutRunning() {
@@ -188,14 +188,14 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     #expect(o.shortcuts.isEmpty && o.sent.isEmpty)
 }
 
-// MARK: Profils et carte
+// MARK: Profiles and map
 
 @Test func profileFollowsFrontApp() {
     let (e, o) = lightroom()
     #expect(e.profile.name == "Lightroom Classic")
     e.frontAppChanged("com.apple.Safari")
     #expect(e.profile.name == "Global")
-    #expect(o.toasts == ["Profil : Global"])
+    #expect(o.toasts == ["Profile: Global"])
     #expect(e.wheelRole == .scroll)
     tap(e, .timeline, at: 0)
     #expect(o.shortcuts == ["→"])
@@ -224,9 +224,9 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     #expect(e.keyMapVisible)
     e.keyUp(.fullView, at: 1)
     #expect(!e.keyMapVisible)
-    #expect(e.describe(.cam6).main == "Retenir")
-    #expect(e.describe(.cam6).extra == "×2 Sans marquage")
-    #expect(e.describe(.syncBin).extra == "+ 7 combinaisons")
+    #expect(e.describe(.cam6).main == "Pick")
+    #expect(e.describe(.cam6).extra == "×2 Unflag")
+    #expect(e.describe(.syncBin).extra == "+ 7 combinations")
 }
 
 // MARK: Macros
@@ -248,14 +248,14 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     e.keyDown(.cam1, at: 0); e.keyUp(.cam1, at: 0.05)
     #expect(log == ["key ⌘C"])
     func step() { let n = pending.removeFirst(); n.1() }
-    step(); #expect(log == ["key ⌘C"]) // l'étape « wait » ne fait rien…
-    #expect(pending[0].0 == 0.2)       // …mais l'étape suivante attend la pause demandée
+    step(); #expect(log == ["key ⌘C"]) // the "wait" step does nothing…
+    #expect(pending[0].0 == 0.2)       // …but the next step waits for the requested pause
     step(); #expect(log == ["key ⌘C", "text ok"])
     step(); step()
     #expect(log == ["key ⌘C", "text ok", "send do pick", "key ⌘V"])
     #expect(pending.isEmpty)
 
-    // Une macro relancée abandonne la précédente.
+    // A macro started again abandons the previous one.
     log.removeAll()
     e.runMacro("copier-coller")
     e.runMacro("fin")
@@ -267,7 +267,7 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
 @Test func configFlagsBrokenMacroSteps() {
     var c = Config.defaults
     c.macros["a"] = ["key:⌘C", "bidon", "macro:inconnue"]
-    #expect(c.problems().sorted() == ["Macro a : macro inconnue « inconnue »", "Macro a : étape illisible « bidon »"].sorted())
+    #expect(c.problems().sorted() == ["Macro a: unknown macro \"inconnue\"", "Macro a: unreadable step \"bidon\""].sorted())
 }
 
 @Test func oldConfigWithoutMacrosStillLoads() throws {
@@ -295,7 +295,7 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     #expect(o.sent == [.action("rating 3")])
 }
 
-// MARK: Préréglages
+// MARK: Presets
 
 private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     var c = Config.defaults
@@ -316,25 +316,25 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
 
 @Test func presetBrowserOnlyBrowsesUntilTheApplyKey() {
     let (e, o) = lightroomWithPresets(preview: false)
-    #expect(e.presets?.rows == ["Réglages actuels", "Vif", "Noir et blanc", "Doux"])
+    #expect(e.presets?.rows == ["Current settings", "Vif", "Noir et blanc", "Doux"])
     #expect(e.presets?.applyKey == .smoothCut)
-    e.wheel(4)                          // 2 crans par ligne : deux lignes
+    e.wheel(4)                          // 2 notches per row: two rows
     #expect(e.presets?.highlight == 2)
-    e.wheel(-2); e.wheel(100)           // butée en bas
+    e.wheel(-2); e.wheel(100)           // stop at the bottom
     #expect(e.presets?.highlight == 3)
     e.wheel(-2)
-    #expect(o.sent.isEmpty)             // parcourir n'applique rien
+    #expect(o.sent.isEmpty)             // browsing applies nothing
 
     tap(e, .smoothCut, at: 1)
     #expect(e.presets == nil)
     #expect(o.sent == [.presetApply(2)])
-    #expect(o.toasts.last == "Préréglage : Noir et blanc")
+    #expect(o.toasts.last == "Preset: Noir et blanc")
 }
 
 @Test func presetBrowserClosesWithoutApplying() {
     let (e, o) = lightroomWithPresets(preview: false)
     e.wheel(2)
-    tap(e, .dissolve, at: 1)            // la touche d'ouverture passe à la ligne suivante
+    tap(e, .dissolve, at: 1)            // the opener key moves to the next row
     #expect(e.presets != nil && o.sent.isEmpty)
     tap(e, .escape, at: 3)
     #expect(e.presets == nil && o.sent.isEmpty)
@@ -352,13 +352,13 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.undoLightroomEdit = { undos += 1; $0() }
     e.wheel(4)
     #expect(o.sent == [.presetPreview(2)])
-    e.wheel(-2)                          // plugin pas encore répondu : rien d'autre n'est envoyé
+    e.wheel(-2)                          // plugin has not answered yet: nothing else is sent
     #expect(o.sent == [.presetPreview(2)] && undos == 0)
-    e.receive(.previewDone(2))           // l'aperçu 2 est en place : on le défait, puis le 1 s'applique
+    e.receive(.previewDone(2))           // preview 2 is in place: we undo it, then 1 is applied
     #expect(undos == 1)
     #expect(o.sent.last == .presetPreview(1))
     e.receive(.previewDone(1))
-    tap(e, .smoothCut, at: 1)            // appliquer = garder l'aperçu, étendu aux autres photos
+    tap(e, .smoothCut, at: 1)            // apply = keep the preview, extended to the other photos
     #expect(o.sent.last == .presetCommit(1) && undos == 1)
 }
 
@@ -369,7 +369,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.wheel(2)
     e.receive(.previewDone(1))
     o.sent.removeAll()
-    tap(e, .escape, at: 3)               // fermer = défaire l'aperçu, rien n'est validé
+    tap(e, .escape, at: 3)               // close = undo the preview, nothing is confirmed
     #expect(undos == 1 && o.sent.isEmpty)
 }
 
@@ -390,7 +390,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     tap(e, .dissolve, at: 0)
     #expect(e.presets == nil)
     #expect(o.sent.isEmpty)
-    #expect(o.toasts.last == "Préréglages : passez en Développement")
+    #expect(o.toasts.last == "Presets: switch to Develop")
 }
 
 @Test func presetsLineParsing() {
@@ -415,7 +415,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     for g in Catalog.develop {
         o.sent.removeAll()
         e.keyDown(g.key, at: 0)
-        #expect(e.panel.isChoosing, "\(g.label) : \(g.key.label) n'ouvre pas le groupe")
+        #expect(e.panel.isChoosing, "\(g.label): \(g.key.label) does not open the group")
         #expect(o.sent == g.params.map { .get($0.id) })
         e.keyUp(g.key, at: 0.2)
         #expect(!e.panel.isChoosing)
@@ -428,14 +428,14 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(config.panels == nil)
     #expect(config.groups == Catalog.develop)
     var panels = config.effectivePanels
-    panels.append(PanelDef(label: "Mon panneau", params: [ParamDef(Param("Exposure2012", "Exposition", -5, 5, step: 0.05, decimals: 2))]))
+    panels.append(PanelDef(label: "My panel", params: [ParamDef(Param("Exposure2012", "Exposure", -5, 5, step: 0.05, decimals: 2))]))
     config.panels = panels
     let data = try JSONEncoder().encode(config)
     let back = try JSONDecoder().decode(Config.self, from: data)
     #expect(back.panels?.count == Catalog.develop.count + 1)
     let engine = Engine(config: back)
-    #expect(engine.panel.groups.last?.label == "Mon panneau")
-    #expect(engine.panel.groupIndex(named: "Mon panneau") == Catalog.develop.count)
+    #expect(engine.panel.groups.last?.label == "My panel")
+    #expect(engine.panel.groupIndex(named: "My panel") == Catalog.develop.count)
 }
 
 @Test func hoveringAPresetRowHighlightsItAndPreviewsOnlyWhenEnabled() {
@@ -459,20 +459,20 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.keyUp(.cam1, at: 0.2)
     e.keyUp(.transition, at: 0.3)
     #expect(o.sent.contains(.action("rotate left")))
-    #expect(e.comboHints(forGroup: "Recadrage").map(\.key) == ["CAM 1", "CAM 2", "CAM 3", "CAM 4", "CAM 5", "CAM 6", "CAM 7"])
+    #expect(e.comboHints(forGroup: "Crop").map(\.key) == ["CAM 1", "CAM 2", "CAM 3", "CAM 4", "CAM 5", "CAM 6", "CAM 7"])
     #expect(e.config.macros["crop-swap"]?.last == "key:X")
 }
 
 @Test func cropFormatMenuAndHslGroupsExist() {
     let (e, _) = lightroom()
-    #expect(e.profile.menus["crop"]?.first == "lr:crop-ratio original | Format d'origine")
-    #expect(e.panel.groups.map(\.label).suffix(3) == ["Teinte", "Saturation", "Luminance"])
+    #expect(e.profile.menus["crop"]?.first == "lr:crop-ratio original | Original ratio")
+    #expect(e.panel.groups.map(\.label).suffix(3) == ["Hue", "Saturation", "Luminance"])
     #expect(e.panel.groups.last?.params.count == 8)
-    #expect(ActionSpec("lr:crop-ratio 4:5")?.action.label == "Recadrer en 4 × 5")
+    #expect(ActionSpec("lr:crop-ratio 4:5")?.action.label == "Crop to 4 × 5")
 }
 
 
-// MARK: Courbe des tonalités
+// MARK: Tone curve
 
 @Test func curveEditorMovesSelectsAddsAndCancels() {
     let (e, o) = lightroom()
@@ -482,20 +482,20 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.receive(.curve("rgb", [CurvePoint(0, 0), CurvePoint(255, 255)]))
     #expect(e.curve?.loading == false)
 
-    // Ajouter un point au milieu : il devient le point choisi.
+    // Add a point in the middle: it becomes the chosen point.
     tap(e, .cam7, at: 1)
     #expect(e.curve?.points.count == 3)
     #expect(e.curve?.selected == 1)
     #expect(e.curve?.points[1].x == 128)
 
-    // SHTL = hauteur du point.
+    // SHTL = point height.
     e.wheel(10)
     #expect(e.curve?.points[1].y == 138)
     o.sent.removeAll()
     e.tick(at: 10)
     #expect(o.sent.last == .curveSet("rgb", e.curve!.points))
 
-    // ESC rétablit la courbe d'origine et ferme.
+    // ESC restores the original curve and closes.
     o.sent.removeAll()
     tap(e, .escape, at: 11)
     #expect(e.curve == nil)
@@ -507,11 +507,11 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.openCurve(opener: .transitionDuration)
     e.receive(.curve("rgb", [CurvePoint(0, 0), CurvePoint(255, 255)]))
     o.sent.removeAll()
-    tap(e, .cam5, at: 1)             // pas de note pendant la courbe
-    tap(e, .cam8, at: 2)             // on ne retire pas une extrémité
+    tap(e, .cam5, at: 1)             // no rating during the curve
+    tap(e, .cam8, at: 2)             // an endpoint is not removed
     #expect(e.curve?.points.count == 2)
     #expect(o.sent.isEmpty)
-    tap(e, .cam2, at: 3)             // canal rouge
+    tap(e, .cam2, at: 3)             // red channel
     #expect(o.sent == [.curveGet("red")])
     tap(e, .transitionDuration, at: 4)
     #expect(e.curve == nil)
@@ -524,7 +524,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(abs(mid - 128) < 0.5)
 }
 
-// MARK: Roues d'étalonnage
+// MARK: Grading wheels
 
 @Test func gradeWheelsRouteTheWheelToHueSaturationAndLuminance() {
     let (e, o) = lightroom()
@@ -535,18 +535,18 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(e.grade != nil)
     #expect(o.sent.contains(.get("ColorGradeGlobalLum")) && o.sent.contains(.get("ColorGradeShadowLum")))
 
-    tap(e, .cam3, at: 1)                         // roue des hautes lumières
+    tap(e, .cam3, at: 1)                         // highlights wheel
     #expect(e.grade?.selected == 2)
     o.sent.removeAll()
-    e.wheel(3)                                   // SHTL : teinte, 2° par cran
+    e.wheel(3)                                   // SHTL: hue, 2° per notch
     e.tick(at: 2)
     #expect(o.sent == [.add("SplitToningHighlightHue", 6)])
 
     o.sent.removeAll()
-    tap(e, .cut, at: 3)                          // réinitialise la roue
+    tap(e, .cut, at: 3)                          // resets the wheel
     #expect(o.sent == [.reset("SplitToningHighlightHue"), .reset("SplitToningHighlightSaturation"), .reset("ColorGradeHighlightLum")])
 
-    tap(e, .cam5, at: 4)                         // aucune note pendant l'étalonnage
+    tap(e, .cam5, at: 4)                         // no rating during grading
     #expect(!o.sent.contains(.action("rating 5")))
     tap(e, .stopPlay, at: 5)
     #expect(e.grade == nil)
@@ -559,13 +559,13 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.keyUp(.cam1, at: 0.2)
     e.keyUp(.snap, at: 0.3)
     o.sent.removeAll()
-    e.placeWheel(0, dx: 0, dy: 28, radius: 56)   // en bas, à mi-rayon : teinte 90°, saturation 50
+    e.placeWheel(0, dx: 0, dy: 28, radius: 56)   // at the bottom, half radius: hue 90°, saturation 50
     #expect(e.grade?.selected == 0)
     #expect(o.sent == [.set("SplitToningShadowHue", 90), .set("SplitToningShadowSaturation", 50)])
     #expect(e.panel.values["SplitToningShadowHue"] == 90)
 }
 
-// MARK: Panneau selon l'outil
+// MARK: Panel following the tool
 
 @Test func panelFollowsTheLightroomTool() {
     let (e, o) = lightroom()
@@ -575,13 +575,13 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(e.panel.groups.first?.params.first?.id == "local_Exposure")
     #expect(e.panelPinned)
     #expect(shown >= 1)
-    // Les mêmes touches de groupe ouvrent les réglages locaux.
+    // The same group keys open the local settings.
     e.keyDown(.trimIn, at: 0)
     #expect(o.sent.contains(.get("local_Exposure")))
     e.keyUp(.trimIn, at: 0.5)
 
     e.receive(.tool("crop"))
-    #expect(e.panel.groups.map(\.label) == ["Recadrage"])
+    #expect(e.panel.groups.map(\.label) == ["Crop"])
 
     e.receive(.tool("loupe"))
     #expect(e.panel.groups == Catalog.develop)
@@ -598,7 +598,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(PluginMessage(line: "tool masking") == .tool("masking"))
 }
 
-// MARK: Dispositions et couches par module
+// MARK: Layouts and per-module layers
 
 @Test func sortAndEditLayersFollowTheLightroomModule() throws {
     let c = Config.defaults.applying(.sortAndEdit)
@@ -613,7 +613,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.frontAppChanged(Config.lightroomBundleID)
 
     e.panel.receive(.module("library"))
-    #expect(e.profile.name == "Tri et retouche · Bibliothèque")
+    #expect(e.profile.name == "Cull and edit · Library")
     #expect(e.wheelRole == .navigate)
     tap(e, .cam2, at: 0)
     #expect(o.sent.last == .action("rating 2"))
@@ -626,25 +626,25 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     tap(e, .stopPlay, at: 4)
     #expect(o.sent.last == .action("next"))
 
-    // Pouce tenu : les couleurs, aux places des étoiles.
+    // Thumb held: colors, in the places of the stars.
     e.keyDown(.stopPlay, at: 5)
     e.keyDown(.cam1, at: 5.1); e.keyUp(.cam1, at: 5.15)
     #expect(o.sent.last == .action("label red"))
     e.keyUp(.stopPlay, at: 5.2)
-    #expect(o.sent.last == .action("label red"))   // le pouce seul ne passe pas à la suivante après une combinaison
+    #expect(o.sent.last == .action("label red"))   // the thumb alone does not move to the next photo after a combination
 
     e.panel.receive(.module("develop"))
-    #expect(e.profile.name == "Tri et retouche · Développement")
+    #expect(e.profile.name == "Cull and edit · Develop")
     #expect(e.wheelRole == .adjust)
     o.sent.removeAll(); o.shortcuts.removeAll()
     tap(e, .cam1, at: 10)
     e.tick(at: 11)
-    #expect(o.shortcuts.last == "⌘Z")           // la même touche, une autre fonction
-    e.keyDown(.cam4, at: 12)                     // CAM 4 = panneau Lumière
+    #expect(o.shortcuts.last == "⌘Z")           // the same key, another function
+    e.keyDown(.cam4, at: 12)                     // CAM 4 = Light panel
     #expect(e.panel.isChoosing)
     e.keyUp(.cam4, at: 12.5)
 
-    // Hors des modules prévus, on garde une disposition de Lightroom.
+    // Outside the intended modules, a Lightroom layout is kept.
     e.panel.receive(.module("map"))
     #expect(e.profile.apps.contains(Config.lightroomBundleID))
 }
@@ -656,7 +656,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     c = c.applying(.classic)
     #expect(c.profiles.filter { $0.apps.contains(Config.lightroomBundleID) }.map(\.name) == ["Lightroom Classic"])
     #expect(c.profiles.last?.name == "Global")
-    // Une ancienne configuration (sans « modules ») se lit toujours.
+    // An old configuration (without "modules") still reads.
     let old = #"{"name":"X","apps":[],"panel":false,"wheel":"scroll","keys":{},"combos":[],"menus":{}}"#
     #expect(try JSONDecoder().decode(Profile.self, from: Data(old.utf8)).modules.isEmpty)
 }
@@ -689,13 +689,13 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(o.sent.last == .action("pick"))
     e.keyUp(.stopPlay, at: 0.3)
     e.tick(at: 1)
-    #expect(!o.sent.contains(.action("next")))    // tenir le pouce seul, sans toucher : rien d'autre
+    #expect(!o.sent.contains(.action("next")))    // holding the thumb alone, touching nothing: nothing else
 
     tap(e, .closeUp, at: 2)
     #expect(o.sent.last == .action("tool loupe"))
     tap(e, .stopPlay, at: 3)
     #expect(o.sent.last == .action("next"))
-    tap(e, .liveOverwrite, at: 4)                // LIVE O/WR = précision (tenir) en Développement
+    tap(e, .liveOverwrite, at: 4)                // LIVE O/WR = fine (hold) in Develop
     #expect(e.panel.fine == false)
 }
 
@@ -714,16 +714,16 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     tap(e, .cam6, at: 0)
     #expect(o.sent == [.action("pick"), .action("next")])
     o.sent.removeAll()
-    tap(e, .slipSource, at: 1)                   // une couleur n'avance pas
-    #expect(o.sent.isEmpty)                      // (SLIP SRC est libre en Bibliothèque)
-    tap(e, .cut, at: 2)                          // CUT coupe l'avance auto
+    tap(e, .slipSource, at: 1)                   // a color does not advance
+    #expect(o.sent.isEmpty)                      // (SLIP SRC is free in Library)
+    tap(e, .cut, at: 2)                          // CUT turns auto-advance off
     #expect(e.config.autoAdvance == false)
     o.sent.removeAll()
     tap(e, .cam6, at: 3)
     #expect(o.sent == [.action("pick")])
 }
 
-// MARK: Saisie numérique, LED, mini-HUD, vérification
+// MARK: Numeric entry, LEDs, mini-HUD, check
 
 private func developEngine() -> (Engine, Out) {
     let e = Engine(config: Config.defaults.applying(.sortAndEdit))
@@ -740,20 +740,20 @@ private func developEngine() -> (Engine, Out) {
 @Test func typedValueIsClampedAndSent() {
     let (e, o) = developEngine()
     e.panel.receive(.value("Exposure2012", 0.5))
-    tap(e, .dissolve, at: 0)                       // DIS = saisir une valeur
+    tap(e, .dissolve, at: 0)                       // DIS = type a value
     #expect(e.valueEntry?.id == "Exposure2012")
     #expect(e.valueEntry?.current == 0.5)
     #expect(!e.submitValue("abc"))
-    #expect(e.valueEntry != nil)                   // texte invalide : la saisie reste ouverte
+    #expect(e.valueEntry != nil)                   // invalid text: the entry stays open
     #expect(e.submitValue("1,5"))
     #expect(o.sent.last == .set("Exposure2012", 1.5))
     #expect(e.valueEntry == nil)
 
     tap(e, .dissolve, at: 1)
     #expect(e.submitValue("9"))
-    #expect(o.sent.last == .set("Exposure2012", 5))   // borné à la plage
+    #expect(o.sent.last == .set("Exposure2012", 5))   // clamped to the range
     tap(e, .dissolve, at: 2)
-    tap(e, .escape, at: 3)                         // ESC ferme sans rien envoyer
+    tap(e, .escape, at: 3)                         // ESC closes without sending anything
     #expect(e.valueEntry == nil)
     #expect(o.sent.last == .set("Exposure2012", 5))
 }
@@ -761,31 +761,31 @@ private func developEngine() -> (Engine, Out) {
 @Test func ledsFollowHeldKeysShiftAndAutoAdvance() {
     let (e, _) = developEngine()
     #expect(e.activeLEDs().isEmpty)
-    e.keyDown(.cam4, at: 0)                        // panneau tenu
+    e.keyDown(.cam4, at: 0)                        // panel held
     #expect(e.activeLEDs() == [.cam4])
     e.keyUp(.cam4, at: 0.5)
-    e.keyDown(.stopPlay, at: 1)                    // pouce tenu : la couche tri s'allume
+    e.keyDown(.stopPlay, at: 1)                    // thumb held: the culling layer lights up
     let leds = e.activeLEDs()
     #expect(leds.contains(.cam1) && leds.contains(.videoOnly) && leds.contains(.liveOverwrite))
-    #expect(!leds.contains(.stopPlay))             // STOP/PLAY n'a pas de LED
+    #expect(!leds.contains(.stopPlay))             // STOP/PLAY has no LED
     e.keyUp(.stopPlay, at: 1.2)
     #expect(e.activeLEDs().isEmpty)
-    tap(e, .cut, at: 2)                            // CUT allume l'avance auto
+    tap(e, .cut, at: 2)                            // CUT turns auto-advance on
     #expect(e.activeLEDs() == [.cut])
 }
 
 @Test func miniHudShowsTheShiftedLayer() {
     let (e, _) = developEngine()
-    #expect(e.hudLabel(.cam1).text == "Annuler")
+    #expect(e.hudLabel(.cam1).text == "Undo")
     #expect(!e.shiftIsLayer)
     e.keyDown(.stopPlay, at: 0)
     #expect(e.shiftIsLayer)
-    #expect(e.hudLabel(.cam1).text == "1 étoile")
+    #expect(e.hudLabel(.cam1).text == "1 star")
     #expect(e.hudLabel(.cam1).dimmed == false)
-    #expect(e.hudLabel(.rippleDelete).dimmed)       // sans rôle dans la couche tri
+    #expect(e.hudLabel(.rippleDelete).dimmed)       // no role in the culling layer
     e.keyUp(.stopPlay, at: 0.2)
-    #expect(e.hudLabel(.cam1).text == "Annuler")
-    e.keyDown(.transition, at: 1)                   // TRANS est un groupe : pas une couche
+    #expect(e.hudLabel(.cam1).text == "Undo")
+    e.keyDown(.transition, at: 1)                   // TRANS is a group: not a layer
     #expect(!e.shiftIsLayer)
 }
 
@@ -798,33 +798,33 @@ private func developEngine() -> (Engine, Out) {
 @Test func keyMapIsInertAndShowsTheShiftedLayer() {
     let (e, o) = developEngine()
     o.sent.removeAll(); o.shortcuts.removeAll()
-    e.keyDown(.fullView, at: 0)                     // la carte s'affiche
+    e.keyDown(.fullView, at: 0)                     // the map shows
     #expect(e.keyMapVisible)
     e.keyDown(.cam1, at: 0.1); e.keyUp(.cam1, at: 0.15)
     e.keyDown(.cam4, at: 0.2); e.keyUp(.cam4, at: 0.4)
-    #expect(o.shortcuts.isEmpty && !e.panel.isChoosing)   // rien n'agit
+    #expect(o.shortcuts.isEmpty && !e.panel.isChoosing)   // nothing acts
     e.wheel(5)
     #expect(o.sent.isEmpty)
 
-    e.keyDown(.stopPlay, at: 1)                     // le pouce change la carte, sans rien envoyer
+    e.keyDown(.stopPlay, at: 1)                     // the thumb changes the map, without sending anything
     #expect(e.shiftKey == .stopPlay)
-    #expect(e.hudLabel(.cam1).text == "1 étoile")
+    #expect(e.hudLabel(.cam1).text == "1 star")
     e.keyDown(.cam3, at: 1.1); e.keyUp(.cam3, at: 1.15)
     e.keyUp(.stopPlay, at: 1.3)
     #expect(o.sent.isEmpty)
     #expect(e.shiftKey == nil)
 
-    e.keyUp(.fullView, at: 2)                       // la carte se ferme
+    e.keyUp(.fullView, at: 2)                       // the map closes
     #expect(!e.keyMapVisible)
     tap(e, .cam1, at: 3)
     e.tick(at: 4)
-    #expect(o.shortcuts.last == "⌘Z")               // les touches agissent de nouveau
+    #expect(o.shortcuts.last == "⌘Z")               // the keys act again
 }
 
 @Suite struct ProfileBundleTests {
     @Test func exportImportRoundTripRenamesAndKeepsMacros() throws {
         let cfg = Config.defaults.applying(.sortAndEdit)
-        let dev = try #require(cfg.profiles.firstIndex { $0.name.hasSuffix("Développement") })
+        let dev = try #require(cfg.profiles.firstIndex { $0.name.hasSuffix("Develop") })
         let data = try cfg.exportBundle(profiles: [dev]).encoded()
         let bundle = try ProfileBundle.decode(data)
         #expect(bundle.profiles.count == 1)
@@ -853,7 +853,7 @@ private func developEngine() -> (Engine, Out) {
     }
 }
 
-// MARK: Veille
+// MARK: Sleep
 
 @Test func sleepsOnlyWhenNoAppWithAProfileIsOpen() {
     var c = Config.defaults.applying(.sortAndEdit)
@@ -866,12 +866,12 @@ private func developEngine() -> (Engine, Out) {
     e.panel.connectionChanged(true)
     e.panel.receive(.module("develop"))
 
-    // Lightroom ouvert mais derrière une autre app : on reste éveillé.
+    // Lightroom open but behind another app: we stay awake.
     e.setRunningApps([Config.lightroomBundleID, "com.apple.Safari"])
     e.frontAppChanged("com.apple.Safari")
     #expect(!e.asleep)
 
-    // Plus aucune app à profil : veille complète.
+    // No app with a profile anymore: full sleep.
     e.setRunningApps(["com.apple.Safari"])
     #expect(e.asleep)
     o.sent.removeAll(); o.toasts.removeAll()
@@ -883,7 +883,7 @@ private func developEngine() -> (Engine, Out) {
     e.setRunningApps(["com.apple.Safari", Config.lightroomBundleID])
     #expect(!e.asleep)
 
-    // Une app qui garde l'appareil éveillé sans profil (Resolve).
+    // An app that keeps the device awake without a profile (Resolve).
     e.keepAwakeApps = ["com.blackmagic-design.DaVinciResolve"]
     e.setRunningApps(["com.blackmagic-design.DaVinciResolve"])
     #expect(!e.asleep)
@@ -895,7 +895,7 @@ private func developEngine() -> (Engine, Out) {
     #expect(!e.asleep)
 }
 
-// MARK: Favoris, composition, calibrage
+// MARK: Favorites, composition, calibration
 
 @Test func favoritesCanBeToggledAndBrowsedAlone() {
     var c = Config.defaults.applying(.sortAndEdit)
@@ -912,18 +912,18 @@ private func developEngine() -> (Engine, Out) {
 
     e.openPresets(opener: .markIn)
     e.receive(.presets(["A · Vif", "A · Doux", "B · Noir"]))
-    e.wheel(4)                                  // 2e préréglage
+    e.wheel(4)                                  // 2nd preset
     e.receive(.previewDone(2))
-    tap(e, .dissolve, at: 0)                     // DIS : favori
+    tap(e, .dissolve, at: 0)                     // DIS: favorite
     #expect(saved == ["A · Doux"])
     e.closePresets(keep: false)
 
     e.openPresets(opener: .markIn, onlyFavorites: true)
     e.receive(.presets(["A · Vif", "A · Doux", "B · Noir"]))
-    #expect(e.presets?.rows == ["Réglages actuels", "A · Doux"])
+    #expect(e.presets?.rows == ["Current settings", "A · Doux"])
     o.sent.removeAll()
     e.wheel(2)
-    #expect(o.sent == [.presetPreview(2)])      // numéro dans la liste de Lightroom, pas dans les favoris
+    #expect(o.sent == [.presetPreview(2)])      // number in Lightroom's list, not in the favorites
 }
 
 @Test func composeModeMovesTheCropFrame() {
@@ -941,38 +941,38 @@ private func developEngine() -> (Engine, Out) {
     #expect(e.compose != nil)
     #expect(o.sent.contains(.action("tool crop")))
 
-    // Zoom : la molette vers la droite resserre le cadre autour de son centre.
+    // Zoom: the wheel to the right tightens the frame around its center.
     tap(e, .cam4, at: 0)
     e.wheel(5)
     let f = e.composeFrame
     #expect(f.r - f.l < 0.8 && abs((f.l + f.r) / 2 - 0.5) < 0.001)
 
-    // Déplacement : le cadre glisse sans sortir de la photo.
+    // Move: the frame slides without leaving the photo.
     tap(e, .cam3, at: 1)
     e.wheel(500)
     #expect(e.composeFrame.r <= 1.0 + 1e-9)
 
-    // ESC : le cadre d'origine revient.
+    // ESC: the original frame comes back.
     tap(e, .escape, at: 2)
     #expect(e.compose == nil)
     #expect(o.sent.contains(.set("CropLeft", 0.1)))
 }
 
 @Test func calibrationGroupAndNewActionsExist() {
-    #expect(Catalog.develop.contains { $0.label == "Calibrage" && $0.params.count == 7 })
+    #expect(Catalog.develop.contains { $0.label == "Calibration" && $0.params.count == 7 })
     #expect(ActionSpec("compose")?.action == .compose)
     #expect(ActionSpec("presets:fav")?.action == .presetsFavorites)
 }
 
-// MARK: Bibliothèque d'actions
+// MARK: Action library
 
 @Test func newActionsParseAndRoundTrip() {
-    for t in ["param:Exposure2012", "lrmenu:Photo>Rotation>Pivoter à gauche", "applypreset:Mes presets · Vif"] {
+    for t in ["param:Exposure2012", "lrmenu:Photo>Rotate>Rotate Left", "applypreset:My presets · Vif"] {
         let spec = ActionSpec(t)
         #expect(spec != nil && spec?.text == t, "\(t)")
     }
-    #expect(ActionSpec("param:Exposure2012")?.label == "Curseur : Exposition")
-    #expect(ActionSpec("lrmenu:Photo>Rotation>Pivoter à gauche")?.label == "Pivoter à gauche")
+    #expect(ActionSpec("param:Exposure2012")?.label == "Slider: Exposure")
+    #expect(ActionSpec("lrmenu:Photo>Rotate>Rotate Left")?.label == "Rotate Left")
     #expect(PluginCommand.presetNamed("A · B").line == "preset-name A · B")
     #expect(PluginMessage(line: "presetnames\tA · B\tC · D") == .presetNames(["A · B", "C · D"]))
 }
@@ -987,17 +987,17 @@ private func developEngine() -> (Engine, Out) {
     e.panel.receive(.module("develop"))
     o.sent.removeAll()
 
-    // Dans un groupe existant : on s'y place.
+    // In an existing group: we go there.
     e.run(ActionSpec("param:Contrast2012")!, key: .cam1)
     #expect(e.panel.activeParam.id == "Contrast2012")
     #expect(o.sent.last == .get("Contrast2012"))
 
-    // Hors des groupes : groupe provisoire « Curseur ».
+    // Outside the groups: temporary "Slider" group.
     e.run(ActionSpec("param:GrainSize")!, key: .cam1)
-    #expect(e.panel.activeParam.id == "GrainSize" && e.panel.activeGroup.label == "Curseur")
+    #expect(e.panel.activeParam.id == "GrainSize" && e.panel.activeGroup.label == "Slider")
     e.run(ActionSpec("param:PerspectiveRotate")!, key: .cam1)
     #expect(e.panel.activeParam.id == "PerspectiveRotate")
-    #expect(e.panel.groups.filter { $0.label == "Curseur" }.count == 1)
+    #expect(e.panel.groups.filter { $0.label == "Slider" }.count == 1)
 }
 
 @Test func menuAndPresetActionsGoThroughTheirHooks() {
@@ -1007,22 +1007,22 @@ private func developEngine() -> (Engine, Out) {
     e.toast = { o.toasts.append($0) }
     var clicked: [String] = []
     e.runLightroomMenu = { clicked.append($0); return $0.hasPrefix("Photo") }
-    e.run(ActionSpec("lrmenu:Photo>Rotation>Pivoter à gauche")!, key: .cam1)
-    #expect(clicked == ["Photo>Rotation>Pivoter à gauche"] && o.toasts.isEmpty)
+    e.run(ActionSpec("lrmenu:Photo>Rotate>Rotate Left")!, key: .cam1)
+    #expect(clicked == ["Photo>Rotate>Rotate Left"] && o.toasts.isEmpty)
     e.run(ActionSpec("lrmenu:Fichier>Nope")!, key: .cam1)
-    #expect(o.toasts.last == "Commande introuvable : Nope")
+    #expect(o.toasts.last == "Command not found: Nope")
     e.run(ActionSpec("applypreset:Dossier · Vif")!, key: .cam1)
     #expect(o.sent.last == .presetNamed("Dossier · Vif"))
 }
 
-// MARK: Panneau de développement complet
+// MARK: Full Develop Panel
 
 @Test func fullPanelListsEveryDevelopSliderInLightroomOrder() {
     let sections = Catalog.lightroomOrder
-    #expect(sections.map(\.0).first == "Base" && sections.map(\.0).last == "Calibrage")
+    #expect(sections.map(\.0).first == "Base" && sections.map(\.0).last == "Calibration")
     #expect(sections.flatMap(\.1).count >= 90)
     #expect(Set(sections.flatMap(\.1).map(\.id)).count == sections.flatMap(\.1).count, "doublon")
-    #expect(sections.first { $0.0 == "Mixage : teinte" }?.1.count == 8)
+    #expect(sections.first { $0.0 == "Mixer: hue" }?.1.count == 8)
 }
 
 @Test func fullPanelHoverPinsTheSliderAndMouseSetsIt() {
@@ -1068,23 +1068,23 @@ private func developEngine() -> (Engine, Out) {
     e.receive(.curve("rgb", CurveMath.linear))
     #expect(!e.fullCurve.loading)
 
-    // Un clic sur la courbe ajoute un point ; un glissé le déplace.
+    // A click on the curve adds a point; a drag moves it.
     e.fullCurveGrab(x: 128, y: 128, radius: 10)
     #expect(e.fullCurve.points.count == 3 && e.fullCurve.selected == 1)
     e.fullCurveDrag(x: 130, y: 150)
     #expect(e.fullCurve.points[1] == CurvePoint(130, 150))
-    // Il ne dépasse pas ses voisins ; les extrémités gardent leur abscisse.
+    // It does not pass its neighbors; the endpoints keep their x.
     e.fullCurveDrag(x: 400, y: 300)
     #expect(e.fullCurve.points[1] == CurvePoint(254, 255))
     e.fullCurveGrab(x: 0, y: 0, radius: 10)
     e.fullCurveDrag(x: 50, y: 20)
     #expect(e.fullCurve.points[0] == CurvePoint(0, 20))
 
-    // Envoi limité dans le temps, au dernier état.
+    // Sending is rate-limited, with the latest state.
     e.tick(at: 100)
     #expect(o.sent.last == .curveSet("rgb", e.fullCurve.points))
 
-    // La molette règle le point survolé.
+    // The wheel adjusts the hovered point.
     e.fullCurveDrag(x: 0, y: 0)
     e.fullCurveGrab(x: 254, y: 255, radius: 10)
     e.fullCurveDrag(x: 128, y: 128)
@@ -1094,13 +1094,13 @@ private func developEngine() -> (Engine, Out) {
     #expect(e.fullCurve.points[1].y != before)
     e.hoverFullCurvePoint(nil)
 
-    // Double-clic : retire le point ; les extrémités restent.
+    // Double-click: removes the point; the endpoints stay.
     e.fullCurveRemove(x: e.fullCurve.points[1].x, y: e.fullCurve.points[1].y, radius: 10)
     #expect(e.fullCurve.points.count == 2)
     e.fullCurveRemove(x: 0, y: e.fullCurve.points[0].y, radius: 10)
     #expect(e.fullCurve.points.count == 2)
 
-    // Changer de canal envoie la courbe en cours puis lit l'autre.
+    // Switching channel sends the current curve then reads the other.
     e.fullCurveGrab(x: 100, y: 100, radius: 5)
     let rgbPoints = e.fullCurve.points
     e.selectFullCurveChannel("red")

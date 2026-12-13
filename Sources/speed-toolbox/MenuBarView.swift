@@ -1,7 +1,7 @@
 import SwiftUI
 import ToolboxCore
 
-/// État affiché par le menu de la barre ; l'app le met à jour dans `refreshMenu()`.
+/// State shown by the menu bar menu; the app updates it in `refreshMenu()`.
 final class MenuBarModel: ObservableObject {
     enum Link { case active, asleep, resolve, searching }
     @Published var link: Link = .searching
@@ -34,17 +34,17 @@ struct MenuBarView: View {
     }
     private var title: String {
         switch m.link {
-        case .active: "Connecté" + (m.transportName.isEmpty ? "" : " · \(m.transportName)")
-        case .searching: "Recherche de l'appareil…"
-        case .asleep: "En veille"
-        case .resolve: "Laissé à DaVinci Resolve"
+        case .active: "Connected" + (m.transportName.isEmpty ? "" : " · \(m.transportName)")
+        case .searching: "Looking for the device…"
+        case .asleep: "Asleep"
+        case .resolve: "Left to DaVinci Resolve"
         }
     }
     private var badge: String {
         switch m.link {
-        case .active: "Actif"
+        case .active: "Active"
         case .searching: "Absent"
-        case .asleep: "Veille"
+        case .asleep: "Asleep"
         case .resolve: "Resolve"
         }
     }
@@ -61,48 +61,48 @@ struct MenuBarView: View {
             header
             if m.link == .active, let b = m.battery { batteryBar(b.level, charging: b.charging) }
             if m.link == .asleep {
-                Text("Aucune app avec un profil n'est ouverte. L'appareil est libéré, il se reconnecte dès que Lightroom ou une app avec un profil s'ouvre.")
+                Text("No app with a profile is open. The device is released and reconnects as soon as Lightroom or an app with a profile opens.")
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if let l = m.lastBattery { Text("Dernière batterie connue : \(l) %").font(.system(size: 11)).foregroundStyle(.tertiary) }
+                if let l = m.lastBattery { Text("Last known battery: \(l) %").font(.system(size: 11)).foregroundStyle(.tertiary) }
             } else if m.link == .resolve {
-                Text("DaVinci Resolve est ouvert : il a l'appareil pour lui. Speed Toolbox le reprend à sa fermeture.")
+                Text("DaVinci Resolve is open: it has the device to itself. Speed Toolbox takes it back when Resolve closes.")
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 Divider()
                 VStack(spacing: 6) {
-                    row("Lightroom", m.lightroomUp ? "Plugin connecté" : "En attente du plugin", dim: !m.lightroomUp)
+                    row("Lightroom", m.lightroomUp ? "Plugin connected" : "Waiting for the plugin", dim: !m.lightroomUp)
                     if m.lightroomUp { row("Module", m.module) }
-                    row("Profil", m.profile)
-                    row("Molette", m.wheel)
+                    row("Profile", m.profile)
+                    row("Wheel", m.wheel)
                 }
             }
             if !m.accessibilityOK {
-                button("Autoriser les raccourcis (Accessibilité)…", "access", system: "exclamationmark.triangle", warn: true)
+                button("Allow shortcuts (Accessibility)…", "access", system: "exclamationmark.triangle", warn: true)
             }
             if m.problems > 0 {
-                Text("Configuration : \(m.problems) problème(s)").font(.system(size: 11)).foregroundStyle(.orange)
+                Text("Configuration: \(m.problems) problem(s)").font(.system(size: 11)).foregroundStyle(.orange)
             }
             Divider()
             VStack(alignment: .leading, spacing: 1) {
                 if m.showLogin {
                     Button { m.run("login") } label: {
-                        HStack { Text("Lancer à l'ouverture de session"); Spacer(); if m.loginOn { Image(systemName: "checkmark").foregroundStyle(.tint) } }
+                        HStack { Text("Launch at login"); Spacer(); if m.loginOn { Image(systemName: "checkmark").foregroundStyle(.tint) } }
                             .contentShape(Rectangle())
                     }.buttonStyle(RowStyle())
                 }
-                button("Réglages…", "settings")
-                if m.link != .asleep && m.link != .resolve { button("Vérifier les réglages Lightroom", "check") }
+                button("Settings…", "settings")
+                if m.link != .asleep && m.link != .resolve { button("Check Lightroom settings", "check") }
                 Button { withAnimation(.easeOut(duration: 0.15)) { more.toggle() } } label: {
-                    HStack { Text("Plus…").foregroundStyle(.secondary); Spacer()
+                    HStack { Text("More…").foregroundStyle(.secondary); Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 10)).rotationEffect(.degrees(more ? 90 : 0)).foregroundStyle(.secondary) }
                         .contentShape(Rectangle())
                 }.buttonStyle(RowStyle())
                 if more {
-                    button("Ajouter les nouveautés par défaut", "defaults")
-                    button("Ouvrir le fichier de configuration", "openConfig")
-                    button("Recharger la configuration", "reload")
+                    button("Add new defaults", "defaults")
+                    button("Open the configuration file", "openConfig")
+                    button("Reload the configuration", "reload")
                 }
-                button("Quitter Speed Toolbox", "quit", dim: true)
+                button("Quit Speed Toolbox", "quit", dim: true)
             }
         }
         .padding(14)
@@ -129,7 +129,7 @@ struct MenuBarView: View {
     private func batteryBar(_ level: Int, charging: Bool) -> some View {
         VStack(spacing: 5) {
             HStack {
-                Text("Batterie").foregroundStyle(.secondary)
+                Text("Battery").foregroundStyle(.secondary)
                 Spacer()
                 if charging { Image(systemName: "bolt.fill").font(.system(size: 10)).foregroundStyle(.green) }
                 Text("\(level) %").fontWeight(.medium)

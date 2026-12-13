@@ -1,20 +1,20 @@
 import Foundation
 
-/// Les ports du plugin Lightroom (voir lightroom/SpeedToolbox.lrplugin/Init.lua).
+/// The Lightroom plugin's ports (see lightroom/SpeedToolbox.lrplugin/Init.lua).
 public enum PluginPorts {
-    /// L'app écrit les commandes ici.
+    /// The app writes commands here.
     public static let commands: UInt16 = 58761
-    /// L'app lit les événements ici.
+    /// The app reads events here.
     public static let events: UInt16 = 58762
 }
 
-/// Point d'une courbe des tonalités, de 0 à 255 sur les deux axes.
+/// A tone curve point, from 0 to 255 on both axes.
 public struct CurvePoint: Equatable, Sendable {
     public var x: Double
     public var y: Double
     public init(_ x: Double, _ y: Double) { self.x = x; self.y = y }
 
-    /// « 0,0;128,140;255,255 » (sans espace : une seule étiquette dans la ligne).
+    /// "0,0;128,140;255,255" (no spaces: a single token in the line).
     public static func encode(_ pts: [CurvePoint]) -> String {
         pts.map { "\(format($0.x)),\(format($0.y))" }.joined(separator: ";")
     }
@@ -27,7 +27,7 @@ public struct CurvePoint: Equatable, Sendable {
     }
 }
 
-/// Une commande pour le plugin.
+/// A command for the plugin.
 public enum PluginCommand: Equatable, Sendable {
     case hello
     case ping
@@ -35,26 +35,26 @@ public enum PluginCommand: Equatable, Sendable {
     case add(String, Double)
     case set(String, Double)
     case reset(String)
-    /// Action ponctuelle du plugin : « rating 3 », « pick », « next »…
+    /// One-off plugin action: "rating 3", "pick", "next"…
     case action(String)
-    /// Demande la liste des préréglages et fige les réglages d'origine de la photo.
+    /// Asks for the preset list and freezes the photo's original settings.
     case presetsList
-    /// 0 = réglages d'origine, n = n-ième préréglage de la liste (aperçu en direct).
+    /// 0 = original settings, n = n-th preset of the list (live preview).
     case presetPreview(Int)
-    /// Valide l'aperçu : le n-ième préréglage est appliqué aussi aux autres photos sélectionnées.
+    /// Confirms the preview: the n-th preset is also applied to the other selected photos.
     case presetCommit(Int)
-    /// Applique le n-ième préréglage de la liste (sans aperçu préalable).
+    /// Applies the n-th preset of the list (without a prior preview).
     case presetApply(Int)
     case presetCancel
-    /// Applique aux photos sélectionnées le préréglage de ce nom (« Dossier · Nom »).
+    /// Applies the preset of this name ("Folder · Name") to the selected photos.
     case presetNamed(String)
-    /// Demande les noms des préréglages, sans toucher à la photo.
+    /// Asks for the preset names, without touching the photo.
     case presetNames
-    /// Lit la courbe d'un canal : « rgb », « red », « green » ou « blue ».
+    /// Reads a channel's curve: "rgb", "red", "green" or "blue".
     case curveGet(String)
-    /// Applique la courbe d'un canal (le dernier envoi gagne côté plugin).
+    /// Applies a channel's curve (the last send wins on the plugin side).
     case curveSet(String, [CurvePoint])
-    /// Demande au plugin lesquels de ces réglages existent dans cette version de Lightroom.
+    /// Asks the plugin which of these settings exist in this Lightroom version.
     case check([String])
 
     public var line: String {
@@ -80,25 +80,25 @@ public enum PluginCommand: Equatable, Sendable {
     }
 }
 
-/// Un message du plugin.
+/// A message from the plugin.
 public enum PluginMessage: Equatable, Sendable {
     case pong
     case module(String)
     case value(String, Double)
     case error(String)
-    /// L'aperçu du préréglage n est appliqué (une seule transaction annulable).
+    /// Preview of preset n is applied (a single undoable transaction).
     case previewDone(Int)
-    /// Noms des préréglages, séparés par des tabulations dans la ligne.
+    /// Preset names, separated by tabs in the line.
     case presets([String])
-    /// Noms de tous les préréglages (réponse à `presetNames`), séparés par des tabulations.
+    /// Names of all presets (answer to `presetNames`), separated by tabs.
     case presetNames([String])
-    /// Courbe d'un canal telle que lue dans Lightroom.
+    /// A channel's curve as read in Lightroom.
     case curve(String, [CurvePoint])
-    /// Outil de développement actif : « loupe », « crop », « masking »… ; « none » hors Développement.
+    /// Active develop tool: "loupe", "crop", "masking"…; "none" outside Develop.
     case tool(String)
-    /// Bornes réelles d'un réglage, d'après Lightroom.
+    /// Real bounds of a setting, according to Lightroom.
     case range(String, Double, Double)
-    /// Résultat de la vérification : réglages trouvés, réglages locaux non testables, réglages introuvables.
+    /// Result of the check: settings found, local settings not testable, settings not found.
     case check(found: Int, untested: Int, missing: [String])
     case unknown(String)
 
@@ -142,7 +142,7 @@ public enum PluginMessage: Equatable, Sendable {
     }
 }
 
-/// Coupe un flux d'octets en lignes complètes.
+/// Splits a byte stream into complete lines.
 public struct LineSplitter: Sendable {
     private var buffer = Data()
     public init() {}
@@ -160,7 +160,7 @@ public struct LineSplitter: Sendable {
     }
 }
 
-/// Nombre court, point décimal, sans notation exotique.
+/// Short number, decimal point, no exotic notation.
 func format(_ v: Double) -> String {
     let s = String(format: "%.6g", v)
     return s == "-0" ? "0" : s

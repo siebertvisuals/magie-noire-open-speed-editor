@@ -3,8 +3,8 @@ import ApplicationServices
 import Carbon.HIToolbox
 import ToolboxCore
 
-/// Envoie raccourcis clavier et défilement au système (CGEvent).
-/// Demande l'autorisation « Accessibilité » de macOS.
+/// Sends keyboard shortcuts and scrolling to the system (CGEvent).
+/// Requires macOS "Accessibility" permission.
 final class InputPoster {
     private var table: [String: (code: CGKeyCode, shift: Bool, option: Bool)] = [:]
     private var layoutID: String?
@@ -46,7 +46,7 @@ final class InputPoster {
             shift = shift || found.shift
             option = option || found.option
         } else {
-            log("Raccourci : caractère introuvable dans la disposition clavier : « \(s.key) »")
+            log("Shortcut: character not found in the keyboard layout: \"\(s.key)\"")
             return
         }
         var flags: CGEventFlags = []
@@ -77,14 +77,14 @@ final class InputPoster {
 
     func scroll(_ steps: Int) {
         guard ensureTrusted() else { return }
-        // Molette vers la droite = descendre.
+        // Wheel to the right = scroll down.
         let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
                         wheel1: Int32(-steps * 14), wheel2: 0, wheel3: 0)
         e?.post(tap: .cghidEventTap)
     }
 
-    /// Touche qui produit ce caractère dans la disposition active, sans
-    /// modificateur, avec ⇧, ⌥ ou ⌥⇧ (AZERTY : « \ » = ⌥⇧ :).
+    /// Key that produces this character in the active layout, without a
+    /// modifier, with ⇧, ⌥ or ⌥⇧ (AZERTY: "\" = ⌥⇧ :).
     private func lookup(_ char: String) -> (code: CGKeyCode, shift: Bool, option: Bool)? {
         rebuildIfLayoutChanged()
         return table[char] ?? table[char.lowercased()]
@@ -101,7 +101,7 @@ final class InputPoster {
         let data = Unmanaged<CFData>.fromOpaque(dataPtr).takeUnretainedValue() as Data
         data.withUnsafeBytes { raw in
             guard let layout = raw.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return }
-            // Ordre de préférence : sans modificateur d'abord.
+            // Order of preference: no modifier first.
             let mods: [(UInt32, Bool, Bool)] = [(0, false, false), (UInt32(shiftKey >> 8), true, false),
                                                 (UInt32(optionKey >> 8), false, true),
                                                 (UInt32((shiftKey | optionKey) >> 8), true, true)]
@@ -115,7 +115,7 @@ final class InputPoster {
                                              &dead, 4, &len, &chars)
                     guard err == noErr, len == 1 else { continue }
                     let s = String(utf16CodeUnits: chars, count: len)
-                    // Pour une lettre, la version minuscule suffit : ⇧ vient du raccourci.
+                    // For a letter, the lowercase version is enough: ⇧ comes from the shortcut.
                     let key = s.lowercased()
                     if table[key] == nil {
                         table[key] = (CGKeyCode(code), shift && s == key, option)
