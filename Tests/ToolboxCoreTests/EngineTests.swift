@@ -135,6 +135,20 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     #expect(o.sent == [.action("previous")])
 }
 
+@Test func groupKeyPressedAgainCyclesThroughTheGroup() {
+    let (e, _) = lightroom()
+    var shown = false
+    e.isPanelShown = { shown }
+    tap(e, .trimIn, at: 0)               // panneau absent : ouvre le groupe sur son curseur
+    let first = e.panel.paramIndex
+    let n = e.panel.groups[e.panel.groupIndex].params.count
+    shown = true
+    for i in 1...n {                     // chaque appui : curseur suivant, puis on reboucle
+        tap(e, .trimIn, at: Double(i))
+        #expect(e.panel.paramIndex == (first + i) % n)
+    }
+}
+
 @Test func groupKeysStillChooseThroughTheProfile() {
     let (e, o) = lightroom()
     e.keyDown(.trimOut, at: 0)
@@ -157,10 +171,12 @@ private func tap(_ e: Engine, _ k: Key, at t: TimeInterval) {
     #expect(e.menu?.highlight == 5)
     e.wheel(-4)
     #expect(e.menu?.highlight == 3)
-    e.keyDown(.cam9, at: 1)
-    e.keyUp(.cam9, at: 1.05)
+    tap(e, .cam9, at: 1)                // rappuyer : ligne suivante (saute le séparateur)
+    #expect(e.menu?.highlight == 5)
+    e.keyDown(.cam9, at: 2)             // rappuyer et tenir : valide la ligne affichée
+    e.keyUp(.cam9, at: 2.6)
     #expect(e.menu == nil)
-    #expect(o.shortcuts == ["⇧⌘S"])
+    #expect(o.shortcuts == ["⌘'"])
     #expect(o.sent.isEmpty) // le panneau ne bouge pas pendant le menu
 }
 
@@ -318,14 +334,10 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
 @Test func presetBrowserClosesWithoutApplying() {
     let (e, o) = lightroomWithPresets(preview: false)
     e.wheel(2)
-    tap(e, .dissolve, at: 1)            // la touche d'ouverture referme
-    #expect(e.presets == nil && o.sent.isEmpty)
-
-    tap(e, .dissolve, at: 2)
-    e.receive(.presets(["Vif"]))
-    e.wheel(2)
+    tap(e, .dissolve, at: 1)            // la touche d'ouverture passe à la ligne suivante
+    #expect(e.presets != nil && o.sent.isEmpty)
     tap(e, .escape, at: 3)
-    #expect(e.presets == nil && o.sent == [.presetsList])
+    #expect(e.presets == nil && o.sent.isEmpty)
 }
 
 @Test func presetApplyOnCurrentSettingsDoesNothing() {
@@ -334,21 +346,42 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     #expect(e.presets == nil && o.sent.isEmpty)
 }
 
-@Test func presetPreviewModeAppliesWhileBrowsingAndRestoresOnClose() {
+@Test func presetPreviewIsOneUndoableStepAtATime() {
     let (e, o) = lightroomWithPresets(preview: true)
+    var undos = 0
+    e.undoLightroomEdit = { undos += 1; $0() }
     e.wheel(4)
     #expect(o.sent == [.presetPreview(2)])
-    e.wheel(-2)
+    e.wheel(-2)                          // plugin pas encore répondu : rien d'autre n'est envoyé
+    #expect(o.sent == [.presetPreview(2)] && undos == 0)
+    e.receive(.previewDone(2))           // l'aperçu 2 est en place : on le défait, puis le 1 s'applique
+    #expect(undos == 1)
     #expect(o.sent.last == .presetPreview(1))
-    tap(e, .smoothCut, at: 1)           // appliquer = garder l'aperçu
-    #expect(o.sent.last == .presetCommit(1))
+    e.receive(.previewDone(1))
+    tap(e, .smoothCut, at: 1)            // appliquer = garder l'aperçu, étendu aux autres photos
+    #expect(o.sent.last == .presetCommit(1) && undos == 1)
+}
 
-    tap(e, .dissolve, at: 2)
-    e.receive(.presets(["Vif"]))
-    o.sent.removeAll()
+@Test func presetPreviewIsUndoneOnClose() {
+    let (e, o) = lightroomWithPresets(preview: true)
+    var undos = 0
+    e.undoLightroomEdit = { undos += 1; $0() }
     e.wheel(2)
-    tap(e, .escape, at: 3)              // fermer = rétablir l'origine
-    #expect(o.sent == [.presetPreview(1), .presetCancel])
+    e.receive(.previewDone(1))
+    o.sent.removeAll()
+    tap(e, .escape, at: 3)               // fermer = défaire l'aperçu, rien n'est validé
+    #expect(undos == 1 && o.sent.isEmpty)
+}
+
+@Test func presetPreviewClosedBeforeTheAnswerIsUndoneWhenItArrives() {
+    let (e, o) = lightroomWithPresets(preview: true)
+    var undos = 0
+    e.undoLightroomEdit = { undos += 1; $0() }
+    e.wheel(2)
+    tap(e, .escape, at: 3)
+    #expect(undos == 0)
+    e.receive(.previewDone(1))
+    #expect(undos == 1 && o.sent == [.presetPreview(1)])
 }
 
 @Test func presetBrowserNeedsDevelopModule() {
@@ -880,6 +913,7 @@ private func developEngine() -> (Engine, Out) {
     e.openPresets(opener: .markIn)
     e.receive(.presets(["A · Vif", "A · Doux", "B · Noir"]))
     e.wheel(4)                                  // 2e préréglage
+    e.receive(.previewDone(2))
     tap(e, .dissolve, at: 0)                     // DIS : favori
     #expect(saved == ["A · Doux"])
     e.closePresets(keep: false)
@@ -979,4 +1013,101 @@ private func developEngine() -> (Engine, Out) {
     #expect(o.toasts.last == "Commande introuvable : Nope")
     e.run(ActionSpec("applypreset:Dossier · Vif")!, key: .cam1)
     #expect(o.sent.last == .presetNamed("Dossier · Vif"))
+}
+
+// MARK: Panneau de développement complet
+
+@Test func fullPanelListsEveryDevelopSliderInLightroomOrder() {
+    let sections = Catalog.lightroomOrder
+    #expect(sections.map(\.0).first == "Base" && sections.map(\.0).last == "Calibrage")
+    #expect(sections.flatMap(\.1).count >= 90)
+    #expect(Set(sections.flatMap(\.1).map(\.id)).count == sections.flatMap(\.1).count, "doublon")
+    #expect(sections.first { $0.0 == "Mixage : teinte" }?.1.count == 8)
+}
+
+@Test func fullPanelHoverPinsTheSliderAndMouseSetsIt() {
+    let e = Engine(config: Config.defaults.applying(.sortAndEdit))
+    let o = Out()
+    e.send = { o.sent.append($0) }
+    e.toast = { o.toasts.append($0) }
+    e.frontAppChanged(Config.lightroomBundleID)
+    e.panel.connectionChanged(true)
+    e.panel.receive(.module("develop"))
+    o.sent.removeAll()
+    e.run(ActionSpec("fullpanel")!, key: .cam9)
+    #expect(e.fullPanel)
+    #expect(o.sent.contains(.get("Exposure2012")) && o.sent.contains(.get("BlueSaturation")))
+
+    e.hoverFull("GrainSize")
+    #expect(e.panel.activeParam.id == "GrainSize")
+    e.wheel(3)
+    e.panel.flush()
+    #expect(o.sent.contains { if case .add("GrainSize", _) = $0 { true } else { false } })
+
+    e.setFull("Contrast2012", 40)
+    #expect(o.sent.last == .set("Contrast2012", 40))
+    e.resetFull("Contrast2012")
+    #expect(o.sent.last == .reset("Contrast2012"))
+
+    e.run(ActionSpec("fullpanel")!, key: .cam9)
+    #expect(!e.fullPanel)
+}
+
+@Test func fullPanelCurveEditsWithMouseAndWheel() {
+    let e = Engine(config: Config.defaults.applying(.sortAndEdit))
+    let o = Out()
+    e.send = { o.sent.append($0) }
+    e.toast = { o.toasts.append($0) }
+    e.frontAppChanged(Config.lightroomBundleID)
+    e.panel.connectionChanged(true)
+    e.panel.receive(.module("develop"))
+    o.sent.removeAll()
+    e.run(ActionSpec("fullpanel")!, key: .cam9)
+    #expect(o.sent.contains(.curveGet("rgb")))
+    #expect(e.fullCurve.loading)
+    e.receive(.curve("rgb", CurveMath.linear))
+    #expect(!e.fullCurve.loading)
+
+    // Un clic sur la courbe ajoute un point ; un glissé le déplace.
+    e.fullCurveGrab(x: 128, y: 128, radius: 10)
+    #expect(e.fullCurve.points.count == 3 && e.fullCurve.selected == 1)
+    e.fullCurveDrag(x: 130, y: 150)
+    #expect(e.fullCurve.points[1] == CurvePoint(130, 150))
+    // Il ne dépasse pas ses voisins ; les extrémités gardent leur abscisse.
+    e.fullCurveDrag(x: 400, y: 300)
+    #expect(e.fullCurve.points[1] == CurvePoint(254, 255))
+    e.fullCurveGrab(x: 0, y: 0, radius: 10)
+    e.fullCurveDrag(x: 50, y: 20)
+    #expect(e.fullCurve.points[0] == CurvePoint(0, 20))
+
+    // Envoi limité dans le temps, au dernier état.
+    e.tick(at: 100)
+    #expect(o.sent.last == .curveSet("rgb", e.fullCurve.points))
+
+    // La molette règle le point survolé.
+    e.fullCurveDrag(x: 0, y: 0)
+    e.fullCurveGrab(x: 254, y: 255, radius: 10)
+    e.fullCurveDrag(x: 128, y: 128)
+    let before = e.fullCurve.points[1].y
+    e.hoverFullCurvePoint(1)
+    e.wheel(5)
+    #expect(e.fullCurve.points[1].y != before)
+    e.hoverFullCurvePoint(nil)
+
+    // Double-clic : retire le point ; les extrémités restent.
+    e.fullCurveRemove(x: e.fullCurve.points[1].x, y: e.fullCurve.points[1].y, radius: 10)
+    #expect(e.fullCurve.points.count == 2)
+    e.fullCurveRemove(x: 0, y: e.fullCurve.points[0].y, radius: 10)
+    #expect(e.fullCurve.points.count == 2)
+
+    // Changer de canal envoie la courbe en cours puis lit l'autre.
+    e.fullCurveGrab(x: 100, y: 100, radius: 5)
+    let rgbPoints = e.fullCurve.points
+    e.selectFullCurveChannel("red")
+    #expect(o.sent.contains(.curveSet("rgb", rgbPoints)))
+    #expect(o.sent.last == .curveGet("red"))
+    #expect(e.fullCurve.loading && e.fullCurve.channel == "red")
+    e.receive(.curve("red", CurveMath.linear))
+    e.fullCurveReset()
+    #expect(e.fullCurve.points == CurveMath.linear)
 }

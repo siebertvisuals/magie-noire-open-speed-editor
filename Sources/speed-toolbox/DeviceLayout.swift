@@ -91,6 +91,8 @@ struct KeyCap: View {
     var extra: String?
     var hold = false
     var selected = false
+    /// Agrandissement du texte (la carte plein écran).
+    var zoom: CGFloat = 1
 
     var body: some View {
         let tone = SpeedEditorGeometry.tone(key)
@@ -104,11 +106,11 @@ struct KeyCap: View {
         let ink = light ? Color(white: 0.1) : Color.white
         let accent = light ? Color(red: 0.62, green: 0.45, blue: 0.0) : Color(red: 1.0, green: 0.84, blue: 0.04)
         VStack(alignment: .leading, spacing: 1) {
-            Text(key.label).font(.system(size: 8, design: .monospaced)).opacity(0.55).lineLimit(1)
-            Text(free ? "" : main).font(.system(size: 11, weight: .medium)).lineLimit(2)
+            Text(key.label).font(.system(size: 8 * zoom, design: .monospaced)).opacity(0.55).lineLimit(1)
+            Text(free ? "" : main).font(.system(size: 11 * zoom, weight: .medium)).lineLimit(2)
                 .minimumScaleFactor(0.8)
             if let e = extra {
-                Text(e).font(.system(size: 9)).foregroundStyle(accent).lineLimit(2).minimumScaleFactor(0.8)
+                Text(e).font(.system(size: 9 * zoom)).foregroundStyle(accent).lineLimit(2).minimumScaleFactor(0.8)
             }
             Spacer(minLength: 0)
         }

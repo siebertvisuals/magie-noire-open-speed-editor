@@ -181,6 +181,25 @@ public enum Catalog {
         return out
     }
 
+    /// Les rubriques du panneau de Développement de Lightroom, dans l'ordre où elles s'y suivent.
+    public static var lightroomOrder: [(String, [Param])] {
+        func list(_ title: String, _ ids: [String]) -> (String, [Param]) { (title, ids.compactMap { param($0) }) }
+        let colors = HSLColor.all.map(\.id)
+        return [
+            list("Base", ["Temperature", "Tint", "Exposure2012", "Contrast2012", "Highlights2012", "Shadows2012", "Whites2012", "Blacks2012", "Texture", "Clarity2012", "Dehaze", "Vibrance", "Saturation"]),
+            list("Courbe des tonalités", ["ParametricHighlights", "ParametricLights", "ParametricDarks", "ParametricShadows", "ParametricHighlightSplit", "ParametricMidtoneSplit", "ParametricShadowSplit"]),
+            list("Mixage : teinte", colors.map { "HueAdjustment" + $0 }),
+            list("Mixage : saturation", colors.map { "SaturationAdjustment" + $0 }),
+            list("Mixage : luminance", colors.map { "LuminanceAdjustment" + $0 }),
+            list("Étalonnage des couleurs", ["SplitToningShadowHue", "SplitToningShadowSaturation", "ColorGradeShadowLum", "ColorGradeMidtoneHue", "ColorGradeMidtoneSat", "ColorGradeMidtoneLum", "SplitToningHighlightHue", "SplitToningHighlightSaturation", "ColorGradeHighlightLum", "ColorGradeGlobalHue", "ColorGradeGlobalSat", "ColorGradeGlobalLum", "ColorGradeBlending", "SplitToningBalance"]),
+            list("Détail", ["Sharpness", "SharpenRadius", "SharpenDetail", "SharpenEdgeMasking", "LuminanceSmoothing", "LuminanceNoiseReductionDetail", "LuminanceNoiseReductionContrast", "ColorNoiseReduction", "ColorNoiseReductionDetail", "ColorNoiseReductionSmoothness"]),
+            list("Corrections de l'objectif", ["LensProfileDistortionScale", "LensProfileVignettingScale", "LensManualDistortionAmount", "DefringePurpleAmount", "DefringeGreenAmount"]),
+            list("Transformation", ["PerspectiveVertical", "PerspectiveHorizontal", "PerspectiveRotate", "PerspectiveAspect", "PerspectiveScale", "PerspectiveX", "PerspectiveY", "CropAngle"]),
+            list("Effets", ["PostCropVignetteAmount", "PostCropVignetteMidpoint", "PostCropVignetteRoundness", "PostCropVignetteFeather", "PostCropVignetteHighlightContrast", "GrainAmount", "GrainSize", "GrainFrequency"]),
+            list("Calibrage", ["ShadowTint", "RedHue", "RedSaturation", "GreenHue", "GreenSaturation", "BlueHue", "BlueSaturation"]),
+        ]
+    }
+
     /// Tous les curseurs connus, sans doublon.
     public static var allParams: [Param] {
         var seen = Set<String>()

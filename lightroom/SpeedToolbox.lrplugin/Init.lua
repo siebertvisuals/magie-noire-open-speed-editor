@@ -16,7 +16,7 @@
 --   presets                  → presets\t<nom>\t<nom>…   (fige les réglages d'origine)
 --   curve-get <canal>        → curve <canal> x,y;x,y…   (canal : rgb, red, green, blue)
 --   curve-set <canal> x,y;…  applique la courbe (applyDevelopSettings)
---   preset-preview <n>       aperçu du préréglage n (0 = origine)
+--   preset-preview <n>       applique le préréglage n en une transaction annulable → preview-done <n>
 --   preset-apply <n>         applique le préréglage n (sans aperçu)
 --   preset-name <Dossier · Nom>  applique ce préréglage aux photos sélectionnées
 --   preset-names             presetnames\t<nom>… (tous les préréglages, sans toucher à la photo)
@@ -301,6 +301,10 @@ local targetPhotos = {} -- photos sélectionnées à l'ouverture : le prérégla
 local wantedPreview = nil -- numéro voulu (0 = origine) ; le dernier demandé gagne
 local previewWorker = false
 
+-- L'aperçu est UNE seule transaction annulable : l'application la défait elle-même
+-- (Édition > Annuler) avant l'aperçu suivant, ce qui ne laisse ni trace dans
+-- l'historique ni masque ou réglage résiduel. Le plugin applique, puis répond
+-- « preview-done n » ; il ne revient jamais en arrière tout seul.
 local function runPreviewWorker()
   if previewWorker then return end
   previewWorker = true
@@ -309,14 +313,14 @@ local function runPreviewWorker()
     while wantedPreview ~= nil do
       local want = wantedPreview
       wantedPreview = nil
-      if previewPhoto and originalSettings then
+      if previewPhoto and want > 0 and presetList[want] then
         local ok, err = LrTasks.pcall(function()
           catalog:withWriteAccessDo('Speed Toolbox : aperçu de préréglage', function()
-            previewPhoto:applyDevelopSettings(originalSettings)
-            if want > 0 and presetList[want] then previewPhoto:applyDevelopPreset(presetList[want].preset) end
+            previewPhoto:applyDevelopPreset(presetList[want].preset)
           end)
         end)
-        if not ok then Trace.write('aperçu impossible : ' .. tostring(err)) send('error preview ' .. tostring(err)) end
+        if ok then send('preview-done ' .. want)
+        else Trace.write('aperçu impossible : ' .. tostring(err)) send('error preview ' .. tostring(err)) end
       end
     end
     previewWorker = false
@@ -405,7 +409,6 @@ local function applyPresetNamed(name)
 end
 
 local function endPresets(keep, n)
-  if not keep then wantedPreview = 0 runPreviewWorker() end
   -- Valider : le dernier aperçu demandé finit de s'appliquer, puis on l'étend aux autres photos choisies.
   if keep and n and n > 0 and #targetPhotos > 1 then
     LrTasks.startAsyncTask(function()

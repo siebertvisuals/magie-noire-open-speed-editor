@@ -127,9 +127,15 @@ public final class ToolboxController {
     }
 
     /// Touche de groupe enfoncée : on parcourt ce groupe à la molette.
-    public func beginChoosing(_ g: Int) {
+    /// `cycle` : le panneau est déjà affiché sur ce groupe, donc rappuyer passe au curseur suivant
+    /// (et reboucle sur le premier après le dernier).
+    public func beginChoosing(_ g: Int, cycle: Bool = false) {
         flush()
-        mode = .choosing(group: g, highlight: hslByColor && hslKinds?.contains(g) == true ? hslColor : lastUsed[g])
+        var start = hslByColor && hslKinds?.contains(g) == true ? hslColor : lastUsed[g]
+        if cycle, inDevelop, g == groupIndex, mode == .adjusting, let n = groups[g].params.count as Int?, n > 0 {
+            start = (paramIndex + 1) % n
+        }
+        mode = .choosing(group: g, highlight: start)
         chooseAccumulator = 0
         requestValues(of: g)
         onActivity()
@@ -283,7 +289,7 @@ public final class ToolboxController {
             pendingSteps = 0
             if inDevelop { requestValues(of: shownGroupIndex) }
             onModuleChange(m)
-        case .pong, .error, .unknown, .presets, .presetNames, .curve, .check:
+        case .pong, .error, .unknown, .presets, .presetNames, .curve, .check, .previewDone:
             break
         }
     }

@@ -86,6 +86,8 @@ public enum PluginMessage: Equatable, Sendable {
     case module(String)
     case value(String, Double)
     case error(String)
+    /// L'aperçu du préréglage n est appliqué (une seule transaction annulable).
+    case previewDone(Int)
     /// Noms des préréglages, séparés par des tabulations dans la ligne.
     case presets([String])
     /// Noms de tous les préréglages (réponse à `presetNames`), séparés par des tabulations.
@@ -130,6 +132,8 @@ public enum PluginMessage: Equatable, Sendable {
             if b.count == 2 { self = .range(parts[1], b[0], b[1]) } else { self = .unknown(line) }
         case "curve" where parts.count == 3:
             self = .curve(parts[1], CurvePoint.decode(parts[2]))
+        case "preview-done" where parts.count >= 2:
+            if let n = Int(parts[1]) { self = .previewDone(n) } else { self = .unknown(line) }
         case "error":
             self = .error(String(line.dropFirst("error".count)).trimmingCharacters(in: .whitespaces))
         default:

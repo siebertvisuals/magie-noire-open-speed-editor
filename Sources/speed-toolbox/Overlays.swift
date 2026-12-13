@@ -180,7 +180,7 @@ struct QuickMenuView: View {
                             Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.vertical, 4)
                         }
                     }
-                    Text("Molette : parcourir · \(m.opener.label) : valider · ESC : fermer")
+                    Text("Molette ou \(m.opener.label) : ligne suivante · \(m.opener.label) tenu : valider · ESC : fermer")
                         .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
                         .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
                 }
@@ -252,7 +252,7 @@ struct PresetBrowserView: View {
                             .onDisappear { hover.rows[i] = nil }
                         }
                     }
-                    Text("Molette ou souris : parcourir · \(p.applyKey?.label ?? "(aucune touche)") : appliquer · DIS : favori · \(p.opener?.label ?? "touche") ou ESC : fermer")
+                    Text("Molette ou souris : parcourir · \(p.applyKey?.label ?? "(aucune touche)") : appliquer · DIS : favori · \(p.opener?.label ?? "touche") : suivant (tenu : appliquer) · ESC : fermer")
                         .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
@@ -550,7 +550,7 @@ struct KeyMapView: View {
                 let d = shifted ? (main: engine.hudLabel(key).text, extra: nil as String?) : engine.describe(key)
                 KeyCap(key: key, size: size, main: d.main, extra: d.extra,
                        hold: !shifted && (engine.profile.binding(key)?.press?.action.isHold ?? false),
-                       selected: engine.shiftKey == key)
+                       selected: engine.shiftKey == key, zoom: textZoom)
             }
             if !engine.profile.combos.isEmpty, engine.shiftKey == nil { combos }
         }
@@ -564,19 +564,23 @@ struct KeyMapView: View {
 
     private var legend: some View {
         VStack(spacing: 6) {
-            Text(engine.wheelRole.label).font(.system(size: 12, weight: .semibold)).multilineTextAlignment(.center)
+            Text(engine.wheelRole.label).font(.system(size: 12 * textZoom, weight: .semibold)).multilineTextAlignment(.center)
             Text(engine.shiftKey.map { "\($0.label) tenu : voici ce que font les autres touches. Rien n'est envoyé." }
                  ?? "Appuyez sur STOP/PLAY pour voir la couche du pouce. Aucune touche n'agit tant que la carte est affichée. En jaune : double appui, appui long ou touche tenue.")
-                .font(.system(size: 10)).foregroundStyle(yellow.opacity(0.85)).multilineTextAlignment(.center)
+                .font(.system(size: 10 * textZoom)).foregroundStyle(yellow.opacity(0.85)).multilineTextAlignment(.center)
         }
     }
 
-    /// La carte doit tenir dans l'écran, combinaisons comprises.
+    /// La carte occupe presque tout l'écran, combinaisons comprises.
     private var mapScale: CGFloat {
-        let h = NSScreen.main?.visibleFrame.height ?? 900
-        let extra: CGFloat = engine.profile.combos.isEmpty ? 120 : 240
-        return max(0.55, min(0.9, (h - extra) / SpeedEditorGeometry.size.height))
+        let f = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let extra: CGFloat = engine.profile.combos.isEmpty ? 90 : 190
+        let byH = (f.height * 0.95 - extra) / SpeedEditorGeometry.size.height
+        let byW = (f.width * 0.95 - 40) / SpeedEditorGeometry.size.width
+        return max(0.55, min(2.2, min(byH, byW)))
     }
+
+    private var textZoom: CGFloat { max(1, mapScale / 0.8) }
 
     private var comboGroups: [(held: String, items: [String])] {
         var order: [String] = []
@@ -592,12 +596,12 @@ struct KeyMapView: View {
         HStack(alignment: .top, spacing: 22) {
             ForEach(comboGroups, id: \.held) { g in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Tenir " + g.held).font(.system(size: 11, weight: .semibold)).foregroundStyle(yellow)
+                    Text("Tenir " + g.held).font(.system(size: 12, weight: .semibold)).foregroundStyle(yellow)
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(Array(stride(from: 0, to: g.items.count, by: 6)), id: \.self) { i in
                             VStack(alignment: .leading, spacing: 2) {
                                 ForEach(g.items[i..<min(i + 6, g.items.count)], id: \.self) {
-                                    Text($0).font(.system(size: 10)).foregroundStyle(Color(white: 0.72))
+                                    Text($0).font(.system(size: 11)).foregroundStyle(Color(white: 0.72))
                                 }
                             }
                         }
@@ -606,5 +610,246 @@ struct KeyMapView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: Panneau de développement complet
+
+/// Positions des lignes du panneau complet (par identifiant de curseur) et de sa zone visible, pour le survol.
+final class FullHoverMap {
+    var rows: [String: CGRect] = [:]
+    var viewport = CGRect.zero
+    /// Zone du graphe de la courbe, dans le repère du panneau.
+    var curveRect = CGRect.zero
+    /// Rayon de saisie d'un point, en unités de courbe (≈ 10 px).
+    var hitRadius: Double { curveRect.width > 0 ? 10 / Double(curveRect.width) * 255 : 10 }
+    func curveUnits(_ p: CGPoint) -> (x: Double, y: Double)? {
+        guard curveRect.width > 0, viewport.contains(p), curveRect.contains(p) else { return nil }
+        return (Double((p.x - curveRect.minX) / curveRect.width * 255), Double((curveRect.maxY - p.y) / curveRect.height * 255))
+    }
+    func target(at p: CGPoint) -> String? {
+        guard viewport.contains(p) else { return nil }
+        return rows.first(where: { $0.value.contains(p) })?.key
+    }
+}
+
+struct FullPanelView: View {
+    let engine: Engine
+    let hover: FullHoverMap
+    @State private var collapsed: Set<String> = []
+    @State private var seeded = false
+    @State private var lastDrag: TimeInterval = 0
+    @State private var curveGrabbed = false
+
+    private var maxHeight: CGFloat {
+        let h = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }?.visibleFrame.height ?? 800
+        return max(300, (h - 140) / PanelScale.shared.k)
+    }
+
+    var body: some View {
+        Group {
+            if engine.fullPanel {
+                let activeID = engine.panel.activeParam.id
+                VStack(spacing: 0) {
+                    HStack {
+                        Text("Développement").font(.system(size: 12, weight: .semibold))
+                        Spacer()
+                        Text("Survoler + molette · double-clic : zéro")
+                            .font(.system(size: 10.5)).foregroundStyle(Color(white: 0.56))
+                    }
+                    .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 6)
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(Array(Catalog.lightroomOrder.enumerated()), id: \.offset) { _, section in
+                                let open = !collapsed.contains(section.0)
+                                Button {
+                                    if open { collapsed.insert(section.0) } else { collapsed.remove(section.0) }
+                                } label: {
+                                    HStack {
+                                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                                            .rotationEffect(.degrees(open ? 90 : 0))
+                                        Text(section.0.uppercased()).font(.system(size: 10, weight: .bold, design: .rounded)).tracking(0.6)
+                                        Spacer()
+                                    }
+                                    .foregroundStyle(Color(white: 0.62))
+                                    .padding(.horizontal, 12).padding(.vertical, 6)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                if open {
+                                    if section.0 == "Courbe des tonalités" { curveEditor }
+                                    ForEach(section.1, id: \.id) { p in row(p, active: p.id == activeID) }
+                                }
+                            }
+                        }
+                        .padding(.bottom, 6)
+                    }
+                    .frame(maxHeight: maxHeight)
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("full")) }) { hover.viewport = $0 }
+                }
+                .frame(width: 400)
+                .background(RoundedRectangle(cornerRadius: 14).fill(surface))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(purple.opacity(0.9), lineWidth: 1.5))
+                .coordinateSpace(name: "full")
+                .onAppear {
+                    if !seeded { seeded = true; collapsed = Set(Catalog.lightroomOrder.map(\.0).dropFirst()) }
+                }
+            } else {
+                Color.clear.frame(width: 1, height: 1)
+            }
+        }
+        .foregroundStyle(Color.white)
+        .environment(\.colorScheme, .dark)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private let plot: CGFloat = 240
+
+    private func tint(_ ch: String) -> Color {
+        switch ch {
+        case "red": Color(red: 1.0, green: 0.27, blue: 0.23)
+        case "green": Color(red: 0.19, green: 0.82, blue: 0.35)
+        case "blue": Color(red: 0.25, green: 0.55, blue: 1.0)
+        default: Color.white
+        }
+    }
+
+    /// Courbe des tonalités comme dans Lightroom : canaux, clic pour ajouter, glissé, double-clic pour retirer.
+    private var curveEditor: some View {
+        let c = engine.fullCurve
+        let tn = tint(c.channel)
+        return VStack(spacing: 6) {
+            HStack(spacing: 4) {
+                ForEach(Array(Engine.CurveEditor.channels.enumerated()), id: \.offset) { i, ch in
+                    let on = ch == c.channel
+                    Button { engine.selectFullCurveChannel(ch) } label: {
+                        Text(["RVB", "Rouge", "Vert", "Bleu"][i])
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .frame(maxWidth: .infinity).frame(height: 20)
+                            .background(Capsule().fill(on ? tint(ch).opacity(0.9) : Color.white.opacity(0.08)))
+                            .foregroundStyle(on ? Color.black.opacity(0.85) : Color(white: 0.75))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button { engine.fullCurveReset() } label: {
+                    Image(systemName: "arrow.counterclockwise").font(.system(size: 10, weight: .semibold))
+                        .frame(width: 26, height: 20)
+                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                        .foregroundStyle(Color(white: 0.75)).contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            ZStack {
+                RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35))
+                Canvas { ctx, size in drawCurve(c, tn, ctx, size) }
+                if c.loading { Text("Lecture de la courbe…").font(.system(size: 11)).foregroundStyle(Color(white: 0.6)) }
+            }
+            .frame(width: plot, height: plot)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                .onChanged { d in
+                    let u = { (pt: CGPoint) -> (Double, Double) in (Double(pt.x / plot * 255), Double((plot - pt.y) / plot * 255)) }
+                    if !curveGrabbed {
+                        curveGrabbed = true
+                        let s = u(d.startLocation)
+                        engine.fullCurveGrab(x: s.0, y: s.1, radius: 10 / Double(plot) * 255)
+                    }
+                    let l = u(d.location)
+                    engine.fullCurveDrag(x: l.0, y: l.1)
+                }
+                .onEnded { _ in curveGrabbed = false })
+            .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { e in
+                engine.fullCurveRemove(x: Double(e.location.x / plot * 255), y: Double((plot - e.location.y) / plot * 255), radius: 10 / Double(plot) * 255)
+            })
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("full")) }) { hover.curveRect = $0 }
+            .onDisappear { hover.curveRect = .zero }
+            HStack {
+                if !c.loading, c.selected < c.points.count {
+                    let p = c.points[c.selected]
+                    Text("Entrée \(Int(p.x.rounded())) · Sortie \(Int(p.y.rounded()))").monospacedDigit()
+                }
+                Spacer()
+                Text("Clic : point · double-clic : retirer").foregroundStyle(Color(white: 0.5))
+            }
+            .font(.system(size: 10.5)).foregroundStyle(Color(white: 0.7))
+            .frame(width: plot)
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func drawCurve(_ c: Engine.CurveEditor, _ tn: Color, _ ctx: GraphicsContext, _ size: CGSize) {
+        let w = size.width, h = size.height
+        func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x / 255 * w, y: h - y / 255 * h) }
+        var grid = Path()
+        for i in 1..<4 {
+            let f = CGFloat(i) / 4
+            grid.move(to: CGPoint(x: f * w, y: 0)); grid.addLine(to: CGPoint(x: f * w, y: h))
+            grid.move(to: CGPoint(x: 0, y: f * h)); grid.addLine(to: CGPoint(x: w, y: f * h))
+        }
+        ctx.stroke(grid, with: .color(.white.opacity(0.10)), lineWidth: 1)
+        var diag = Path(); diag.move(to: pt(0, 0)); diag.addLine(to: pt(255, 255))
+        ctx.stroke(diag, with: .color(.white.opacity(0.12)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+        guard !c.loading else { return }
+        var line = Path()
+        var first = true
+        for x in stride(from: c.points[0].x, through: c.points[c.points.count - 1].x, by: 2) {
+            let p = pt(x, CurveMath.value(c.points, at: x))
+            if first { line.move(to: p); first = false } else { line.addLine(to: p) }
+        }
+        line.addLine(to: pt(c.points[c.points.count - 1].x, c.points[c.points.count - 1].y))
+        ctx.stroke(line, with: .color(tn), lineWidth: 2)
+        for (i, p) in c.points.enumerated() {
+            let sel = i == c.selected || i == engine.fullCurveHover
+            let r: CGFloat = sel ? 6 : 4
+            let q = pt(p.x, p.y)
+            let dot = Path(ellipseIn: CGRect(x: q.x - r, y: q.y - r, width: r * 2, height: r * 2))
+            ctx.fill(dot, with: .color(sel ? .white : tn))
+            if sel { ctx.stroke(dot, with: .color(tn), lineWidth: 2) }
+        }
+    }
+
+    private func row(_ p: Param, active: Bool) -> some View {
+        let v = engine.panel.values[p.id]
+        return HStack(spacing: 8) {
+            Text(p.name).font(.system(size: 12, weight: active ? .semibold : .regular)).lineLimit(1)
+                .frame(width: 150, alignment: .leading)
+                .foregroundStyle(active ? Color.white : Color(white: 0.76))
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.14)).frame(height: 4)
+                    if let v {
+                        let f = p.fraction(v)
+                        if p.min < 0 {
+                            let z = p.fraction(0)
+                            Capsule().fill(active ? purple : Color.white.opacity(0.5)).frame(width: max(3, abs(f - z) * g.size.width), height: 4)
+                                .offset(x: min(f, z) * g.size.width)
+                        } else {
+                            Capsule().fill(active ? purple : Color.white.opacity(0.5)).frame(width: max(3, f * g.size.width), height: 4)
+                        }
+                        Circle().fill(Color.white).frame(width: 9, height: 9).offset(x: f * (g.size.width - 9))
+                    }
+                }
+                .frame(height: g.size.height)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { d in
+                    let now = ProcessInfo.processInfo.systemUptime
+                    guard now - lastDrag > 0.04 else { return }
+                    lastDrag = now
+                    let t = min(1, max(0, d.location.x / max(1, g.size.width)))
+                    engine.setFull(p.id, p.min + t * (p.max - p.min))
+                })
+                .simultaneousGesture(TapGesture(count: 2).onEnded { engine.resetFull(p.id) })
+            }
+            .frame(height: 18)
+            Text(v.map(p.format) ?? "…").font(.system(size: 11, design: .rounded)).monospacedDigit()
+                .frame(width: 48, alignment: .trailing)
+                .foregroundStyle(active ? Color.white : Color(white: 0.6))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 3)
+        .background(RoundedRectangle(cornerRadius: 6).fill(active ? purple.opacity(0.22) : Color.clear).padding(.horizontal, 4))
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("full")) }) { hover.rows[p.id] = $0 }
+        .onDisappear { hover.rows[p.id] = nil }
     }
 }

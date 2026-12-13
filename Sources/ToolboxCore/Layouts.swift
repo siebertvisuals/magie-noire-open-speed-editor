@@ -170,6 +170,7 @@ public enum LightroomLayout: String, CaseIterable, Sendable {
             Combo(held: "TRANS", key: "CAM 6", action: ActionSpec("key:⌥⌘R | Réinitialiser le recadrage")!),
             Combo(held: "TRANS", key: "CAM 7", action: ActionSpec("menu:crop | Formats")!),
             Combo(held: "TRANS", key: "CAM 8", action: ActionSpec("compose | Mode composition")!),
+            Combo(held: "TRANS", key: "CAM 9", action: ActionSpec("fullpanel | Panneau complet")!),
             Combo(held: "SPLIT", key: "SNAP", action: ActionSpec("hsl-layout | Classement HSL")!),
         ]
         return Profile(

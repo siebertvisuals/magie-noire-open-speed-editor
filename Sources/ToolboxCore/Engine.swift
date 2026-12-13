@@ -117,12 +117,21 @@ public final class Engine {
     public private(set) var curve: CurveEditor?
     public private(set) var grade: GradeEditor?
     public private(set) var compose: Compose?
+    /// Panneau de développement complet affiché : tous les curseurs, à survoler à la souris et à régler à la molette.
+    public private(set) var fullPanel = false
+    /// Courbe des tonalités du panneau complet : éditée à la souris (clic, glissé, double-clic)
+    /// et à la molette quand la souris survole un point.
+    public private(set) var fullCurve = CurveEditor(opener: nil)
+    public private(set) var fullCurveHover: Int?
+    @ObservationIgnored private var fullCurveDirty = false
+    @ObservationIgnored private var fullCurveLastSend: TimeInterval = 0
     @ObservationIgnored private var gradePending: [String: Double] = [:]
     @ObservationIgnored private var curveDirty = false
     @ObservationIgnored private var curveLastSend: TimeInterval = 0
     @ObservationIgnored private var curveAccumulator = 0
     public var curveSendInterval: TimeInterval = 0.08
     public private(set) var keyMapVisible = false
+    private var repress: (key: Key, at: TimeInterval, prev: Int)?
     public private(set) var panelPinned = false
     /// Suspendu (fenêtre de réglages ouverte) : l'appareil ne déclenche rien et
     /// chaque touche enfoncée est signalée à `onSuspendedKey`.
@@ -164,6 +173,8 @@ public final class Engine {
     @ObservationIgnored public var toast: (String) -> Void = { _ in }
     /// Le Panneau flottant doit s'afficher (geste dans un profil qui l'utilise).
     @ObservationIgnored public var onPanelActivity: () -> Void = {}
+    /// Le petit panneau est-il à l'écran ? (rappuyer sur une touche de groupe passe alors au curseur suivant)
+    @ObservationIgnored public var isPanelShown: () -> Bool = { false }
     /// Un overlay a changé (menu, carte, épinglage, rôle de la molette).
     @ObservationIgnored public var onOverlayChange: () -> Void = {}
 
@@ -279,6 +290,7 @@ public final class Engine {
         if curve != nil { closeCurve(keep: true) }
         if grade != nil { closeGrade(keep: true) }
         if compose != nil { closeCompose(keep: true) }
+        fullPanel = false
         keyMapVisible = false
     }
 
@@ -312,6 +324,17 @@ public final class Engine {
                 consumed.insert(key)
                 return
             }
+            if key == p.opener, !p.loading {
+                // Rappuyer sur la touche d'ouverture : ligne suivante (appui long : valide).
+                var q = p
+                q.highlight = p.highlight >= p.count ? 0 : p.highlight + 1
+                presets = q
+                if q.preview { requestPreview(q.listIndex(q.highlight)) }
+                repress = (key, t, p.highlight)
+                consumed.insert(key)
+                onOverlayChange()
+                return
+            }
             closePresets(keep: false)
             if key == p.opener { consumed.insert(key); return }
             if profile.binding(key)?.press?.action == .escape { consumed.insert(key); return }
@@ -319,11 +342,13 @@ public final class Engine {
 
         if let m = menu {
             if key == m.opener {
-                let spec = m.items[m.highlight].spec
-                menu = nil
+                // Rappuyer sur la touche d'ouverture : ligne suivante (appui long : valide).
+                var q = m
+                q.highlight = nextWrapping(in: m.items, from: m.highlight)
+                menu = q
+                repress = (key, t, m.highlight)
                 consumed.insert(key)
                 onOverlayChange()
-                if let spec { run(spec, key: key) }
                 return
             }
             menu = nil
@@ -357,6 +382,10 @@ public final class Engine {
         down.removeAll { $0 == key }
         defer { updateShift() }
         if consumed.remove(key) != nil {
+            if let r = repress, r.key == key {
+                repress = nil
+                if t - r.at >= config.longDelay { validateOpenOverlay(key: key, prev: r.prev) }
+            }
             _ = detector.up(key, at: t)
             return
         }
@@ -370,6 +399,7 @@ public final class Engine {
     public func tick(at t: TimeInterval) {
         if suspended || asleep { return }
         if curveDirty, t - curveLastSend >= curveSendInterval { flushCurve(at: t) }
+        if fullCurveDirty, t - fullCurveLastSend >= curveSendInterval { flushFullCurve(at: t) }
         flushGrade()
         handle(detector.tick(at: t))
     }
@@ -380,13 +410,14 @@ public final class Engine {
         guard var p = presets, !p.loading, row >= 0, row <= p.count, row != p.highlight else { return }
         p.highlight = row
         presets = p
-        if p.preview { send(.presetPreview(p.listIndex(row))) }
+        if p.preview { requestPreview(p.listIndex(row)) }
         onOverlayChange()
     }
 
     public func wheel(_ steps: Int) {
         guard steps != 0, !suspended, !asleep, !keyMapVisible else { return }
         if curve != nil { curveWheel(steps); return }
+        if fullPanel, fullCurveHover != nil { fullCurveWheel(steps); return }
         if grade != nil { gradeWheel(steps); return }
         if compose != nil { composeWheel(steps); return }
         if var p = presets {
@@ -398,7 +429,7 @@ public final class Engine {
             if next != p.highlight {
                 p.highlight = next
                 presets = p
-                if p.preview { send(.presetPreview(p.listIndex(next))) }
+                if p.preview { requestPreview(p.listIndex(next)) }
                 onOverlayChange()
             }
             return
@@ -446,7 +477,7 @@ public final class Engine {
     private func beginHold(_ a: Action, key: Key) {
         switch a {
         case .group(let label):
-            if profile.panel, let g = panel.groupIndex(named: label) { panel.beginChoosing(g) }
+            if profile.panel, let g = panel.groupIndex(named: label) { panel.beginChoosing(g, cycle: isPanelShown()) }
         case .fine:
             panel.setFine(true)
         case .keyMap:
@@ -525,6 +556,8 @@ public final class Engine {
             openPresets(opener: key, onlyFavorites: true)
         case .compose:
             openCompose(opener: key)
+        case .fullPanel:
+            toggleFullPanel()
         case .value:
             openValueEntry()
         case .hslLayout:
@@ -645,12 +678,51 @@ public final class Engine {
         guard let p = presets else { return }
         presets = nil
         if keep, let name = p.highlightedName {
-            send(p.preview ? .presetCommit(p.listIndex(p.highlight)) : .presetApply(p.listIndex(p.highlight)))
+            if p.preview {
+                previewCommit = true
+                requestPreview(p.listIndex(p.highlight))
+            } else {
+                send(.presetApply(p.listIndex(p.highlight)))
+            }
             toast("Préréglage : \(name.components(separatedBy: " · ").last ?? name)")
         } else if p.preview {
-            send(.presetCancel)   // rétablit les réglages d'origine
+            previewCommit = false
+            requestPreview(0)   // défait l'aperçu : retour aux réglages d'origine
         }
         onOverlayChange()
+    }
+
+    /// Demande l'aperçu du préréglage n (0 = réglages d'origine). Le dernier demandé gagne.
+    private func requestPreview(_ n: Int) {
+        previewWanted = n
+        pumpPreview()
+    }
+
+    /// Un aperçu à la fois : défaire l'actuel (une seule transaction), appliquer le voulu,
+    /// et à la validation étendre le préréglage aux autres photos sélectionnées.
+    private func pumpPreview() {
+        guard !previewBusy else { return }
+        if let a = previewApplied, a != previewWanted {
+            previewBusy = true
+            undoLightroomEdit { [weak self] in
+                guard let self else { return }
+                self.previewApplied = nil
+                self.previewBusy = false
+                self.pumpPreview()
+            }
+            return
+        }
+        if previewApplied == nil, previewWanted > 0 {
+            previewBusy = true
+            send(.presetPreview(previewWanted))
+            return
+        }
+        if previewCommit, let a = previewApplied {
+            previewCommit = false
+            previewApplied = nil
+            previewWanted = 0
+            send(.presetCommit(a))
+        }
     }
 
     /// Ajoute ou retire des favoris le préréglage en surbrillance (DIS pendant le parcours).
@@ -673,10 +745,27 @@ public final class Engine {
     /// Clique une commande des menus de Lightroom ; faux si elle est introuvable. Branché par l'app.
     @ObservationIgnored public var runLightroomMenu: (String) -> Bool = { _ in false }
     @ObservationIgnored public var onFavoritesChange: ([String]) -> Void = { _ in }
+    /// Défait la dernière modification de Lightroom (Édition > Annuler) puis appelle `done`.
+    /// Branché par l'app ; sans lui (tests), rien à attendre.
+    @ObservationIgnored public var undoLightroomEdit: (@escaping () -> Void) -> Void = { $0() }
+    // Aperçu des préréglages : un aperçu = une transaction annulable, défaite avant le suivant.
+    @ObservationIgnored private var previewApplied: Int?
+    @ObservationIgnored private var previewWanted = 0
+    @ObservationIgnored private var previewBusy = false
+    @ObservationIgnored private var previewCommit = false
 
     /// Messages du plugin : le panneau d'abord, puis ce qui concerne le moteur.
     public func receive(_ message: PluginMessage) {
         panel.receive(message)
+        if case .previewDone(let n) = message { previewBusy = false; previewApplied = n; pumpPreview() }
+        if case .error(let e) = message, e.hasPrefix("preview") { previewBusy = false; previewApplied = nil; previewCommit = false }
+        if case .curve(let ch, let pts) = message, fullPanel, ch == fullCurve.channel, !fullCurveDirty {
+            let pts = pts.count >= 2 ? pts : CurveMath.linear
+            fullCurve.points = pts
+            fullCurve.selected = Swift.min(fullCurve.selected, pts.count - 1)
+            fullCurve.loading = false
+            onOverlayChange()
+        }
         if case .curve(let ch, let pts) = message, var c = curve, ch == c.channel {
             let pts = pts.count >= 2 ? pts : CurveMath.linear
             if c.originals[ch] == nil { c.originals[ch] = pts }
@@ -929,6 +1018,156 @@ public final class Engine {
         gradePending[id, default: 0] += Double(steps) * step * fine
     }
 
+    // MARK: Panneau de développement complet
+
+    public func toggleFullPanel() {
+        if fullPanel { closeFullPanel(); return }
+        guard profile.panel, panel.inDevelop, panel.connected else { toast("Panneau complet : passez en Développement"); return }
+        fullPanel = true
+        fullCurve = CurveEditor(opener: nil)
+        fullCurveHover = nil
+        fullCurveDirty = false
+        send(.curveGet("rgb"))
+        for (_, params) in Catalog.lightroomOrder { for p in params { send(.get(p.id)) } }
+        onOverlayChange()
+    }
+
+    public func closeFullPanel() {
+        guard fullPanel else { return }
+        if fullCurveDirty { flushFullCurve(at: fullCurveLastSend + curveSendInterval) }
+        fullCurveHover = nil
+        fullPanel = false
+        onOverlayChange()
+    }
+
+    /// La souris survole un curseur du panneau complet : la molette le règle.
+    public func hoverFull(_ id: String) {
+        guard fullPanel, panel.activeParam.id != id, let p = Catalog.param(id) else { return }
+        panel.pinParam(p)
+    }
+
+    /// Souris : un clic ou un glissé sur la barre d'un curseur lui donne cette valeur.
+    public func setFull(_ id: String, _ value: Double) {
+        guard fullPanel, let p = Catalog.param(id) else { return }
+        if panel.activeParam.id != id { panel.pinParam(p) }
+        panel.setActive(value)
+    }
+
+    /// Double-clic : remet le curseur à zéro.
+    public func resetFull(_ id: String) {
+        guard fullPanel, let p = Catalog.param(id) else { return }
+        if panel.activeParam.id != id { panel.pinParam(p) }
+        panel.resetActive()
+    }
+
+    // MARK: Courbe du panneau complet
+
+    private func flushFullCurve(at t: TimeInterval) {
+        fullCurveDirty = false
+        fullCurveLastSend = t
+        send(.curveSet(fullCurve.channel, fullCurve.points))
+    }
+
+    private func fullCurveChanged() {
+        fullCurve.edited.insert(fullCurve.channel)
+        fullCurveDirty = true
+        onOverlayChange()
+    }
+
+    /// Change de canal (RVB, rouge, vert, bleu) : la courbe en cours part d'abord.
+    public func selectFullCurveChannel(_ ch: String) {
+        guard fullPanel, CurveEditor.channels.contains(ch), ch != fullCurve.channel else { return }
+        if fullCurveDirty { flushFullCurve(at: fullCurveLastSend + curveSendInterval) }
+        fullCurve.channel = ch
+        fullCurve.loading = true
+        fullCurve.selected = 0
+        fullCurveHover = nil
+        send(.curveGet(ch))
+        onOverlayChange()
+    }
+
+    /// Point sous la souris (index), ou nil : la molette le règle tant qu'il est survolé.
+    public func hoverFullCurvePoint(_ i: Int?) {
+        guard fullPanel, fullCurveHover != i else { return }
+        fullCurveHover = i
+        if let i, i < fullCurve.points.count { fullCurve.selected = i }
+        onOverlayChange()
+    }
+
+    /// Index du point le plus proche (rayon en unités de courbe), ou nil.
+    public func fullCurveNearest(x: Double, y: Double, radius: Double) -> Int? {
+        var best: (Int, Double)?
+        for (i, p) in fullCurve.points.enumerated() {
+            let d = ((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y)).squareRoot()
+            if d <= radius, best == nil || d < best!.1 { best = (i, d) }
+        }
+        return best?.0
+    }
+
+    /// Appui souris : saisit le point proche, sinon en ajoute un sur la courbe, à l'endroit cliqué.
+    public func fullCurveGrab(x: Double, y: Double, radius: Double) {
+        guard fullPanel, !fullCurve.loading else { return }
+        let x = Swift.max(0, Swift.min(255, x.rounded())), y = Swift.max(0, Swift.min(255, y.rounded()))
+        if let i = fullCurveNearest(x: x, y: y, radius: radius) {
+            fullCurve.selected = i
+            onOverlayChange()
+            return
+        }
+        guard fullCurve.points.count < 16 else { toast("Courbe : 16 points au plus"); return }
+        guard let i = fullCurve.points.firstIndex(where: { $0.x >= x }), i > 0,
+              fullCurve.points[i].x > x, fullCurve.points[i - 1].x < x else { return }
+        fullCurve.points.insert(CurvePoint(x, y), at: i)
+        fullCurve.selected = i
+        fullCurveChanged()
+    }
+
+    /// Glissé : déplace le point saisi (les extrémités ne bougent qu'en hauteur).
+    public func fullCurveDrag(x: Double, y: Double) {
+        guard fullPanel, !fullCurve.loading, fullCurve.selected < fullCurve.points.count else { return }
+        let i = fullCurve.selected, last = fullCurve.points.count - 1
+        var p = fullCurve.points[i]
+        p.y = Swift.max(0, Swift.min(255, y.rounded()))
+        if i > 0, i < last {
+            p.x = Swift.max(fullCurve.points[i - 1].x + 1, Swift.min(fullCurve.points[i + 1].x - 1, x.rounded()))
+        }
+        guard p != fullCurve.points[i] else { return }
+        fullCurve.points[i] = p
+        fullCurveChanged()
+    }
+
+    /// Double-clic sur un point : le retire (sauf les extrémités).
+    public func fullCurveRemove(x: Double, y: Double, radius: Double) {
+        guard fullPanel, !fullCurve.loading, let i = fullCurveNearest(x: x, y: y, radius: radius),
+              i > 0, i < fullCurve.points.count - 1 else { return }
+        fullCurve.points.remove(at: i)
+        fullCurve.selected = Swift.max(0, i - 1)
+        fullCurveHover = nil
+        fullCurveChanged()
+    }
+
+    public func fullCurveReset() {
+        guard fullPanel, !fullCurve.loading else { return }
+        fullCurve.points = CurveMath.linear
+        fullCurve.selected = 0
+        fullCurveHover = nil
+        fullCurveChanged()
+    }
+
+    /// Molette sur un point survolé : hauteur (réglage) ou position (défilement).
+    private func fullCurveWheel(_ steps: Int) {
+        guard !fullCurve.loading, let i = fullCurveHover, i < fullCurve.points.count else { return }
+        let fine = panel.fine ? 0.25 : 1.0
+        var p = fullCurve.points[i]
+        if wheelRole == .scroll, i > 0, i < fullCurve.points.count - 1 {
+            p.x = Swift.max(fullCurve.points[i - 1].x + 1, Swift.min(fullCurve.points[i + 1].x - 1, p.x + Double(steps) * fine))
+        } else {
+            p.y = Swift.max(0, Swift.min(255, p.y + Double(steps) * fine))
+        }
+        fullCurve.points[i] = p
+        fullCurve.selected = i
+        fullCurveChanged()
+    }
+
     // MARK: Mode composition
 
     public func openCompose(opener: Key?) {
@@ -1074,6 +1313,28 @@ public final class Engine {
     public func closeMenu() {
         menu = nil
         onOverlayChange()
+    }
+
+    /// Touche d'ouverture rappuyée : quand l'appui dure, valide la ligne en surbrillance.
+    private func validateOpenOverlay(key: Key, prev: Int) {
+        // L'appui a déjà fait avancer d'une ligne : on valide celle qui était affichée avant.
+        if presets != nil { presets?.highlight = prev; closePresets(keep: true); return }
+        if var m = menu {
+            m.highlight = prev
+            let spec = m.items[m.highlight].spec
+            menu = nil
+            onOverlayChange()
+            if let spec { run(spec, key: key) }
+        }
+    }
+
+    private func nextWrapping(in items: [MenuItem], from i: Int) -> Int {
+        let n = items.count
+        for d in 1...n {
+            let j = (i + d) % n
+            if !items[j].isSeparator { return j }
+        }
+        return i
     }
 
     private func moveHighlight(in items: [MenuItem], from i: Int, by rows: Int) -> Int {

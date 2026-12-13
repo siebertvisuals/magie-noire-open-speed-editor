@@ -6,6 +6,7 @@
 // (~/Library/Application Support/SpeedToolbox/config.json).
 
 import AppKit
+import Carbon.HIToolbox
 import ServiceManagement
 import SwiftUI
 import LightroomKit
@@ -14,6 +15,24 @@ import ToolboxCore
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let start = Date()
+/// Code de la touche qui produit cette lettre dans la disposition du clavier actuelle
+/// (AZERTY : Z n'est pas à la même place qu'en QWERTY, et Cmd+W ou Cmd+Q ne doivent jamais partir par erreur).
+func keyCodeForLetter(_ letter: Character) -> CGKeyCode? {
+    guard let src = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+          let raw = TISGetInputSourceProperty(src, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+    let layout = unsafeBitCast(raw, to: CFData.self)
+    let ptr = unsafeBitCast(CFDataGetBytePtr(layout), to: UnsafePointer<UCKeyboardLayout>.self)
+    for code in 0..<128 {
+        var dead: UInt32 = 0
+        var len = 0
+        var chars = [UniChar](repeating: 0, count: 4)
+        let r = UCKeyTranslate(ptr, UInt16(code), UInt16(kUCKeyActionDown), 0, UInt32(LMGetKbdType()),
+                               OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, 4, &len, &chars)
+        if r == noErr, len == 1, let u = Unicode.Scalar(chars[0]), Character(u) == letter { return CGKeyCode(code) }
+    }
+    return nil
+}
+
 func log(_ s: String) { print(String(format: "[%7.2f] ", Date().timeIntervalSince(start)) + s) }
 
 let resolveBundleID = "com.blackmagic-design.DaVinciResolve"
@@ -48,6 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var curvePanel: OverlayPanel<CurveView>!
     var gradePanel: OverlayPanel<GradeView>!
     var composePanel: OverlayPanel<ComposeView>!
+    var fullPanelWindow: OverlayPanel<FullPanelView>!
+    let fullHover = FullHoverMap()
     var hudPanel: OverlayPanel<LayerHUDView>!
     var entryController: ValueEntryController!
     var ledsShown: LEDs?
@@ -77,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         gradePanel = OverlayPanel(GradeView(engine: engine, hover: gradeHover), id: "grade")
         gradePanel.interactive = true
         composePanel = OverlayPanel(ComposeView(engine: engine), id: "compose")
+        fullPanelWindow = OverlayPanel(FullPanelView(engine: engine, hover: fullHover), id: "full")
         toastPanel = OverlayPanel(ToastView(model: toastModel))
         hudPanel = OverlayPanel(LayerHUDView(engine: engine))
         entryController = ValueEntryController(engine: engine)
@@ -107,9 +129,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         engine.onFavoritesChange = { [weak self] _ in self?.saveFavorites() }
         engine.runLightroomMenu = { LightroomMenus.press($0) }
+        // Aperçu des préréglages : Cmd+Z défait l'aperçu (une seule transaction). Seulement si
+        // Lightroom est l'app au premier plan, pour ne jamais défaire autre chose ailleurs.
+        engine.undoLightroomEdit = { done in
+            guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Config.lightroomBundleID else {
+                log("Aperçu : Lightroom n'est pas au premier plan, annulation ignorée")
+                done(); return
+            }
+            let src = CGEventSource(stateID: .combinedSessionState)
+            for down in [true, false] {
+                let e = CGEvent(keyboardEventSource: src, virtualKey: keyCodeForLetter("z") ?? 6, keyDown: down)
+                e?.flags = .maskCommand
+                e?.post(tap: .cghidEventTap)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { done() }
+        }
         ActionLibrarySource.shared.fetchPresets = { [weak self] in _ = self?.link.send(.presetNames) }
         engine.toast = { [weak self] t in self?.showToast(t) }
         engine.onPanelActivity = { [weak self] in self?.panelActivity() }
+        engine.isPanelShown = { [weak self] in self?.panel.isShown ?? false }
         engine.onOverlayChange = { [weak self] in self?.overlaysChanged() }
         poster.onMissingPermission = { [weak self] in
             self?.showToast("Autorisez l'accessibilité pour les raccourcis (Réglages Système)")
@@ -441,6 +479,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let m = NSEvent.mouseLocation
         guard m != lastMouse else { return }
         lastMouse = m
+        if fullPanelWindow.isShown, engine.fullPanel {
+            let ff = fullPanelWindow.panel.frame
+            var overPoint: Int?
+            if ff.contains(m) {
+                let k = PanelScale.shared.k
+                let p = CGPoint(x: (m.x - ff.minX) / k, y: (ff.maxY - m.y) / k)
+                if let u = fullHover.curveUnits(p) {
+                    overPoint = engine.fullCurveNearest(x: u.x, y: u.y, radius: fullHover.hitRadius)
+                } else if let id = fullHover.target(at: p) { engine.hoverFull(id) }
+            }
+            engine.hoverFullCurvePoint(overPoint)
+            return
+        }
         if gradePanel.isShown, engine.grade != nil {
             let gf = gradePanel.panel.frame
             if gf.contains(m) {
@@ -468,6 +519,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func panelActivity() {
+        if engine.fullPanel { return }   // le panneau complet remplace le petit panneau
         DispatchQueue.main.async { [self] in
             if panel.isShown { panel.relayout() } else { panel.show(.nearMouse) }
             armHideTimer()
@@ -511,6 +563,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 if composePanel.isShown { composePanel.relayout() } else { composePanel.show(.nearMouse) }
             } else {
                 composePanel.hide()
+            }
+            if engine.fullPanel {
+                if fullPanelWindow.isShown { fullPanelWindow.relayout() } else { fullPanelWindow.show(.nearMouse) }
+            } else {
+                fullPanelWindow.hide()
             }
             if engine.keyMapVisible {
                 if !keyMapPanel.isShown { keyMapPanel.show(.center) }
