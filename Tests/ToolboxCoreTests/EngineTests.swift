@@ -573,8 +573,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
     e.onPanelActivity = { shown += 1 }
     e.receive(.tool("masking"))
     #expect(e.panel.groups.first?.params.first?.id == "local_Exposure")
-    #expect(e.panelPinned)
-    #expect(shown >= 1)
+    #expect(!e.panelPinned && shown == 0)   // Masking does not pop the panel up by itself
     // The same group keys open the local settings.
     e.keyDown(.trimIn, at: 0)
     #expect(o.sent.contains(.get("local_Exposure")))
@@ -582,6 +581,7 @@ private func lightroomWithPresets(preview: Bool) -> (Engine, Out) {
 
     e.receive(.tool("crop"))
     #expect(e.panel.groups.map(\.label) == ["Crop"])
+    #expect(e.panelPinned && shown >= 1)    // Crop still does
 
     e.receive(.tool("loupe"))
     #expect(e.panel.groups == Catalog.develop)

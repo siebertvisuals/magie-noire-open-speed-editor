@@ -913,7 +913,8 @@ public final class Engine {
         let g = contextGroups()
         let special = g != config.groups
         panel.setGroups(g)
-        if special {
+        // The Masking tool swaps the groups (keys open the mask sliders) but does not pop the panel up by itself.
+        if special && tool != "masking" {
             if !panelPinned { panelPinned = true; autoPinned = true }
             onPanelActivity()
         } else if autoPinned {
