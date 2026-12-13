@@ -1,5 +1,6 @@
 import SpeedEditorKit
 import SwiftUI
+import ToolboxCore
 
 /// Speed Editor layout, measured from a photo of the device
 /// (coordinates in photo pixels, origin at the corner of the case).
@@ -107,10 +108,10 @@ struct KeyCap: View {
         let accent = light ? Color(red: 0.62, green: 0.45, blue: 0.0) : Color(red: 1.0, green: 0.84, blue: 0.04)
         VStack(alignment: .leading, spacing: 1) {
             Text(key.label).font(.system(size: 8 * zoom, design: .monospaced)).opacity(0.55).lineLimit(1)
-            Text(free ? "" : main).font(.system(size: 11 * zoom, weight: .medium)).lineLimit(2)
+            Text(free ? "" : tr(main)).font(.system(size: 11 * zoom, weight: .medium)).lineLimit(2)
                 .minimumScaleFactor(0.8)
             if let e = extra {
-                Text(e).font(.system(size: 9 * zoom)).foregroundStyle(accent).lineLimit(2).minimumScaleFactor(0.8)
+                Text(tr(e)).font(.system(size: 9 * zoom)).foregroundStyle(accent).lineLimit(2).minimumScaleFactor(0.8)
             }
             Spacer(minLength: 0)
         }

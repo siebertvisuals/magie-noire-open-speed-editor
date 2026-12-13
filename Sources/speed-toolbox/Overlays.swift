@@ -166,7 +166,7 @@ struct QuickMenuView: View {
                     ForEach(Array(m.items.enumerated()), id: \.offset) { i, item in
                         if let spec = item.spec {
                             HStack {
-                                Text(spec.label).font(.system(size: 13))
+                                Text(tr(spec.label)).font(.system(size: 13))
                                 Spacer()
                                 if case .shortcut(let s) = spec.action, spec.label != s.display {
                                     Text(s.display).font(.system(size: 11)).opacity(0.7)
@@ -180,7 +180,7 @@ struct QuickMenuView: View {
                             Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.vertical, 4)
                         }
                     }
-                    Text("Wheel or \(m.opener.label): next row · \(m.opener.label) held: confirm · ESC: close")
+                    Text(tr("Wheel or \(m.opener.label): next row · \(m.opener.label) held: confirm · ESC: close"))
                         .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
                         .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
                 }
@@ -216,7 +216,7 @@ struct PresetBrowserView: View {
             if let p = engine.presets {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(p.onlyFavorites ? "Favorite presets" : "Presets").font(.system(size: 12, weight: .semibold))
+                        Text(tr(p.onlyFavorites ? "Favorite presets" : "Presets")).font(.system(size: 12, weight: .semibold))
                         Spacer()
                         if !p.loading {
                             Text("\(p.highlight) / \(p.count)").font(.system(size: 11, design: .monospaced)).opacity(0.7)
@@ -224,7 +224,7 @@ struct PresetBrowserView: View {
                     }
                     .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 8)
                     if p.loading {
-                        Text("Loading the list…").font(.system(size: 13)).foregroundStyle(Color(white: 0.63))
+                        Text(tr("Loading the list…")).font(.system(size: 13)).foregroundStyle(Color(white: 0.63))
                             .padding(.horizontal, 10).frame(height: 32)
                     } else {
                         let rows = p.rows
@@ -252,7 +252,7 @@ struct PresetBrowserView: View {
                             .onDisappear { hover.rows[i] = nil }
                         }
                     }
-                    Text("Wheel or mouse: browse · \(p.applyKey?.label ?? "(no key)") : apply · DIS: favorite · \(p.opener?.label ?? "key"): next (held: apply) · ESC: close")
+                    Text(tr("Wheel or mouse: browse · \(p.applyKey?.label ?? "(no key)") : apply · DIS: favorite · \(p.opener?.label ?? "key"): next (held: apply) · ESC: close"))
                         .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
@@ -293,16 +293,16 @@ struct ComposeView: View {
             if let c = engine.compose {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text("Mode composition").font(.system(size: 12, weight: .semibold))
+                        Text(tr("Mode composition")).font(.system(size: 12, weight: .semibold))
                         Spacer()
-                        Text("Cadrage").font(.system(size: 11)).foregroundStyle(Color(white: 0.55))
+                        Text(tr("Framing")).font(.system(size: 11)).foregroundStyle(Color(white: 0.55))
                     }
                     .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 8)
                     ForEach(Array(Engine.Compose.rows.enumerated()), id: \.offset) { i, name in
                         let on = i == c.selected
                         HStack(spacing: 8) {
-                            Text("CAM \(i + 1)").font(.system(size: 9.5, design: .monospaced)).opacity(0.55).frame(width: 40, alignment: .leading)
-                            Text(name).font(.system(size: 13, weight: on ? .semibold : .regular)).lineLimit(1)
+                            Text(tr("CAM \(i + 1)")).font(.system(size: 9.5, design: .monospaced)).opacity(0.55).frame(width: 40, alignment: .leading)
+                            Text(tr(name)).font(.system(size: 13, weight: on ? .semibold : .regular)).lineLimit(1)
                             Spacer(minLength: 8)
                             Text(value(i)).font(.system(size: 12, design: .rounded)).monospacedDigit()
                                 .foregroundStyle(on ? Color.white : Color(white: 0.6))
@@ -311,7 +311,7 @@ struct ComposeView: View {
                         .background(RoundedRectangle(cornerRadius: 8).fill(on ? purple : Color.clear))
                         .foregroundStyle(on ? Color.white : Color(white: 0.84))
                     }
-                    Text("CAM 1 to 7: choose · wheel: adjust · ROLL held: fine · ESC: cancel · opener key: confirm")
+                    Text(tr("CAM 1 to 7: choose · wheel: adjust · ROLL held: fine · ESC: cancel · opener key: confirm"))
                         .font(.system(size: 11)).foregroundStyle(Color(white: 0.56))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
@@ -350,7 +350,7 @@ struct CurveView: View {
             if let c = engine.curve {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 4) {
-                        Text("Curve").font(.system(size: 13, weight: .semibold))
+                        Text(tr("Curve")).font(.system(size: 13, weight: .semibold))
                         Spacer()
                         ForEach(Array(Engine.CurveEditor.channels.enumerated()), id: \.offset) { i, ch in
                             let on = ch == c.channel
@@ -365,7 +365,7 @@ struct CurveView: View {
                         RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35))
                         Canvas { ctx, size in draw(c, ctx, size) }
                         if c.loading {
-                            Text("Reading the curve…").font(.system(size: 12)).foregroundStyle(Color(white: 0.6))
+                            Text(tr("Reading the curve…")).font(.system(size: 12)).foregroundStyle(Color(white: 0.6))
                         }
                     }
                     .frame(width: plot, height: plot)
@@ -373,16 +373,16 @@ struct CurveView: View {
                     HStack {
                         if !c.loading {
                             let p = c.points[c.selected]
-                            Text("Point \(c.selected + 1) / \(c.points.count)")
+                            Text(tr("Point \(c.selected + 1) / \(c.points.count)"))
                             Spacer()
-                            Text("X \(Int(p.x.rounded()))  ·  Y \(Int(p.y.rounded()))").font(.system(size: 12, design: .monospaced))
+                            Text(tr("X \(Int(p.x.rounded()))  ·  Y \(Int(p.y.rounded()))")).font(.system(size: 12, design: .monospaced))
                         }
                     }
                     .font(.system(size: 12)).foregroundStyle(Color(white: 0.75))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("SHTL: height · JOG: choose the point · SCRL: position")
-                        Text("CAM 1–4: channel · CAM 7: add · CAM 8: remove · CUT: straighten")
-                        Text("\(c.opener?.label ?? "Key"): confirm · ESC: cancel")
+                        Text(tr("SHTL: height · JOG: choose the point · SCRL: position"))
+                        Text(tr("CAM 1–4: channel · CAM 7: add · CAM 8: remove · CUT: straighten"))
+                        Text(tr("\(c.opener?.label ?? "Key"): confirm · ESC: cancel"))
                     }
                     .font(.system(size: 10.5)).foregroundStyle(Color(white: 0.56))
                 }
@@ -443,9 +443,9 @@ struct GradeView: View {
             if let g = engine.grade {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("Grading").font(.system(size: 13, weight: .semibold))
+                        Text(tr("Grading")).font(.system(size: 13, weight: .semibold))
                         Spacer()
-                        Text(Engine.GradeEditor.wheels[g.selected].name).font(.system(size: 12)).foregroundStyle(Color(white: 0.7))
+                        Text(tr(Engine.GradeEditor.wheels[g.selected].name)).font(.system(size: 12)).foregroundStyle(Color(white: 0.7))
                     }
                     HStack(spacing: 10) {
                         ForEach(Array(Engine.GradeEditor.wheels.enumerated()), id: \.offset) { i, w in
@@ -453,9 +453,9 @@ struct GradeView: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Mouse: click or drag in a wheel · CAM 1–4: choose the wheel")
-                        Text("SHTL: hue · SCRL: saturation · JOG: luminance · ROLL: fine")
-                        Text("CUT: reset the wheel · STOP/PLAY: confirm · ESC: cancel")
+                        Text(tr("Mouse: click or drag in a wheel · CAM 1–4: choose the wheel"))
+                        Text(tr("SHTL: hue · SCRL: saturation · JOG: luminance · ROLL: fine"))
+                        Text(tr("CUT: reset the wheel · STOP/PLAY: confirm · ESC: cancel"))
                     }
                     .font(.system(size: 10.5)).foregroundStyle(Color(white: 0.56))
                 }
@@ -498,10 +498,10 @@ struct GradeView: View {
                     engine.placeWheel(i, dx: g.location.x - size / 2, dy: g.location.y - size / 2, radius: size / 2)
                 }
                 .onEnded { _ in engine.gradeDragging = false })
-            Text(w.name).font(.system(size: 11, weight: selected ? .semibold : .regular))
-            Text("H \(Int(hue.rounded()))° · S \(Int(sat.rounded()))")
+            Text(tr(w.name)).font(.system(size: 11, weight: selected ? .semibold : .regular))
+            Text(tr("H \(Int(hue.rounded()))° · S \(Int(sat.rounded()))"))
                 .font(.system(size: 10, design: .monospaced)).foregroundStyle(Color(white: 0.7))
-            Text("L \(lum > 0 ? "+" : "")\(Int(lum.rounded()))")
+            Text(tr("L \(lum > 0 ? "+" : "")\(Int(lum.rounded()))"))
                 .font(.system(size: 10, design: .monospaced)).foregroundStyle(Color(white: 0.7))
         }
         .padding(6)
@@ -541,9 +541,9 @@ struct KeyMapView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Key Map · \(engine.profile.name)").font(.system(size: 15, weight: .semibold))
+                Text(tr("Key Map · \(engine.profile.name)")).font(.system(size: 15, weight: .semibold))
                 Spacer()
-                Text("Release FULL VIEW to close").font(.system(size: 12)).foregroundStyle(Color(white: 0.56))
+                Text(tr("Release FULL VIEW to close")).font(.system(size: 12)).foregroundStyle(Color(white: 0.56))
             }
             SpeedEditorLayout(scale: mapScale, wheel: { legend }) { key, size in
                 let shifted = engine.shiftKey != nil
@@ -564,9 +564,9 @@ struct KeyMapView: View {
 
     private var legend: some View {
         VStack(spacing: 6) {
-            Text(engine.wheelRole.label).font(.system(size: 12 * textZoom, weight: .semibold)).multilineTextAlignment(.center)
-            Text(engine.shiftKey.map { "\($0.label) held: here is what the other keys do. Nothing is sent." }
-                 ?? "Press STOP/PLAY to see the thumb layer. No key acts while the map is shown. In yellow: double press, long press or held key.")
+            Text(tr(engine.wheelRole.label)).font(.system(size: 12 * textZoom, weight: .semibold)).multilineTextAlignment(.center)
+            Text(tr(engine.shiftKey.map { "\($0.label) held: here is what the other keys do. Nothing is sent." }
+                 ?? "Press STOP/PLAY to see the thumb layer. No key acts while the map is shown. In yellow: double press, long press or held key."))
                 .font(.system(size: 10 * textZoom)).foregroundStyle(yellow.opacity(0.85)).multilineTextAlignment(.center)
         }
     }
@@ -596,12 +596,12 @@ struct KeyMapView: View {
         HStack(alignment: .top, spacing: 22) {
             ForEach(comboGroups, id: \.held) { g in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Hold " + g.held).font(.system(size: 12, weight: .semibold)).foregroundStyle(yellow)
+                    Text(tr("Hold {}", g.held)).font(.system(size: 12, weight: .semibold)).foregroundStyle(yellow)
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(Array(stride(from: 0, to: g.items.count, by: 6)), id: \.self) { i in
                             VStack(alignment: .leading, spacing: 2) {
                                 ForEach(g.items[i..<min(i + 6, g.items.count)], id: \.self) {
-                                    Text($0).font(.system(size: 11)).foregroundStyle(Color(white: 0.72))
+                                    Text(tr($0)).font(.system(size: 11)).foregroundStyle(Color(white: 0.72))
                                 }
                             }
                         }
@@ -652,9 +652,9 @@ struct FullPanelView: View {
                 let activeID = engine.panel.activeParam.id
                 VStack(spacing: 0) {
                     HStack {
-                        Text("Develop").font(.system(size: 12, weight: .semibold))
+                        Text(tr("Develop")).font(.system(size: 12, weight: .semibold))
                         Spacer()
-                        Text("Hover + wheel · double-click: zero")
+                        Text(tr("Hover + wheel · double-click: zero"))
                             .font(.system(size: 10.5)).foregroundStyle(Color(white: 0.56))
                     }
                     .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 6)
@@ -668,7 +668,7 @@ struct FullPanelView: View {
                                     HStack {
                                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
                                             .rotationEffect(.degrees(open ? 90 : 0))
-                                        Text(section.0.uppercased()).font(.system(size: 10, weight: .bold, design: .rounded)).tracking(0.6)
+                                        Text(tr(section.0).uppercased()).font(.system(size: 10, weight: .bold, design: .rounded)).tracking(0.6)
                                         Spacer()
                                     }
                                     .foregroundStyle(Color(white: 0.62))
@@ -723,7 +723,7 @@ struct FullPanelView: View {
                 ForEach(Array(Engine.CurveEditor.channels.enumerated()), id: \.offset) { i, ch in
                     let on = ch == c.channel
                     Button { engine.selectFullCurveChannel(ch) } label: {
-                        Text(["RGB", "Red", "Green", "Blue"][i])
+                        Text(tr(["RGB", "Red", "Green", "Blue"][i]))
                             .font(.system(size: 10.5, weight: .semibold))
                             .frame(maxWidth: .infinity).frame(height: 20)
                             .background(Capsule().fill(on ? tint(ch).opacity(0.9) : Color.white.opacity(0.08)))
@@ -743,7 +743,7 @@ struct FullPanelView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35))
                 Canvas { ctx, size in drawCurve(c, tn, ctx, size) }
-                if c.loading { Text("Reading the curve…").font(.system(size: 11)).foregroundStyle(Color(white: 0.6)) }
+                if c.loading { Text(tr("Reading the curve…")).font(.system(size: 11)).foregroundStyle(Color(white: 0.6)) }
             }
             .frame(width: plot, height: plot)
             .contentShape(Rectangle())
@@ -767,10 +767,10 @@ struct FullPanelView: View {
             HStack {
                 if !c.loading, c.selected < c.points.count {
                     let p = c.points[c.selected]
-                    Text("Input \(Int(p.x.rounded())) · Output \(Int(p.y.rounded()))").monospacedDigit()
+                    Text(tr("Input \(Int(p.x.rounded())) · Output \(Int(p.y.rounded()))")).monospacedDigit()
                 }
                 Spacer()
-                Text("Click: point · double-click: remove").foregroundStyle(Color(white: 0.5))
+                Text(tr("Click: point · double-click: remove")).foregroundStyle(Color(white: 0.5))
             }
             .font(.system(size: 10.5)).foregroundStyle(Color(white: 0.7))
             .frame(width: plot)
@@ -813,7 +813,7 @@ struct FullPanelView: View {
     private func row(_ p: Param, active: Bool) -> some View {
         let v = engine.panel.values[p.id]
         return HStack(spacing: 8) {
-            Text(p.name).font(.system(size: 12, weight: active ? .semibold : .regular)).lineLimit(1)
+            Text(tr(p.name)).font(.system(size: 12, weight: active ? .semibold : .regular)).lineLimit(1)
                 .frame(width: 150, alignment: .leading)
                 .foregroundStyle(active ? Color.white : Color(white: 0.76))
             GeometryReader { g in

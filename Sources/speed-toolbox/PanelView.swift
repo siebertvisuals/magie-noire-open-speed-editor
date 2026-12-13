@@ -78,7 +78,7 @@ struct PanelView: View {
                 let on = i == c.activeTab
                 HStack(spacing: 4) {
                     if let k = g.color { Circle().fill(swatch(k)).frame(width: 7, height: 7) }
-                    Text(g.label).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(tr(g.label)).lineLimit(1).minimumScaleFactor(0.7)
                 }
                     .font(.system(size: 10.5, weight: on ? .semibold : .regular))
                     .frame(maxWidth: .infinity)
@@ -100,9 +100,9 @@ struct PanelView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if let k = r.color { Circle().fill(swatch(k)).frame(width: 9, height: 9) }
-                Text(c.showsByColor ? shortName(p.name) : p.name).font(.system(size: 14, weight: .semibold))
+                Text(c.showsByColor ? shortName(tr(p.name)) : tr(p.name)).font(.system(size: 14, weight: .semibold))
                 Spacer()
-                Text(c.isChoosing ? "CHOOSE" : (c.fine ? "FINE" : tag.uppercased()))
+                Text(c.isChoosing ? tr("CHOOSE") : (c.fine ? tr("FINE") : tr(tag).uppercased()))
                     .font(.system(size: 9.5, weight: .bold, design: .rounded)).tracking(0.8)
                     .foregroundStyle(accent)
             }
@@ -128,7 +128,7 @@ struct PanelView: View {
                 HStack(spacing: 10) {
                     HStack(spacing: 6) {
                         if !c.showsByColor, let k = r.color { Circle().fill(swatch(k)).frame(width: 7, height: 7) }
-                        Text(c.showsByColor ? shortName(p.name) : p.name).font(.system(size: 12, weight: lit ? .semibold : .regular))
+                        Text(c.showsByColor ? shortName(tr(p.name)) : tr(p.name)).font(.system(size: 12, weight: lit ? .semibold : .regular))
                             .foregroundStyle(lit ? Color.white : Color(white: 0.72))
                             .lineLimit(1)
                         Spacer(minLength: 0)
@@ -153,12 +153,12 @@ struct PanelView: View {
         let h = hints(c.groups[c.shownGroupIndex].label)
         if !h.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text("WHILE HOLDING THE PANEL KEY").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(0.8).foregroundStyle(muted)
+                Text(tr("WHILE HOLDING THE PANEL KEY")).font(.system(size: 9, weight: .bold, design: .rounded)).tracking(0.8).foregroundStyle(muted)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], alignment: .leading, spacing: 4) {
                     ForEach(Array(h.enumerated()), id: \.offset) { _, item in
                         HStack(spacing: 6) {
                             Text(item.key).font(.system(size: 9, design: .monospaced)).opacity(0.65)
-                            Text(item.label).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(tr(item.label)).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.8)
                             Spacer(minLength: 0)
                         }
                         .padding(.horizontal, 8).padding(.vertical, 5)
@@ -173,11 +173,11 @@ struct PanelView: View {
         let p = c.activeParam
         return Group {
             if c.isChoosing {
-                Text("Wheel: choose · release: confirm · ESC: cancel")
+                Text(tr("Wheel: choose · release: confirm · ESC: cancel"))
             } else if let o = c.origin {
-                Text("Before: \(p.format(o)) · ESC to go back")
+                Text(tr("Before: \(p.format(o)) · ESC to go back"))
             } else {
-                Text("Hover a row to adjust it · CUT: reset · ROLL held: fine")
+                Text(tr("Hover a row to adjust it · CUT: reset · ROLL held: fine"))
             }
         }
         .font(.system(size: 10.5)).foregroundStyle(muted)
@@ -185,8 +185,8 @@ struct PanelView: View {
 
     private func message(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(size: 14, weight: .semibold))
-            Text(detail).font(.system(size: 12)).foregroundStyle(muted)
+            Text(tr(title)).font(.system(size: 14, weight: .semibold))
+            Text(tr(detail)).font(.system(size: 12)).foregroundStyle(muted)
         }
     }
 }

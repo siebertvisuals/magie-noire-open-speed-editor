@@ -249,7 +249,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         } else {
             do {
-                try Config.defaults.save(to: url)
+                config.language = Language.systemDefault.rawValue   // first run: follow the Mac's language
+                try config.save(to: url)
                 log("Default configuration written: \(url.path)")
             } catch {
                 log("Unable to write the configuration: \(error)")
@@ -292,7 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if settingsWindow == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 840),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            w.title = "Speed Toolbox: settings"
+            w.title = tr("Speed Toolbox: settings")
             w.contentView = NSHostingView(rootView: SettingsView(model: settingsModel))
             w.isReleasedWhenClosed = false
             w.delegate = self
@@ -644,16 +645,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         log("Check: \(found) found, \(untested) local not tested, not found: \(missing.joined(separator: ", "))")
         DispatchQueue.main.async {
             let alert = NSAlert()
-            alert.messageText = missing.isEmpty ? "All settings respond" : "\(missing.count) setting(s) not found"
-            var info = "\(found) settings found in this version of Lightroom."
-            if !missing.isEmpty { info += "\n\nNot found:\n" + missing.joined(separator: "\n") }
-            if untested > 0 { info += "\n\n\(untested) mask settings not tested: open the Masking tool with a mask selected, then run the check again." }
+            alert.messageText = missing.isEmpty ? tr("All settings respond") : tr("\(missing.count) setting(s) not found")
+            var info = tr("\(found) settings found in this version of Lightroom.")
+            if !missing.isEmpty { info += "\n\n" + tr("Not found:") + "\n" + missing.joined(separator: "\n") }
+            if untested > 0 { info += "\n\n" + tr("\(untested) mask settings not tested: open the Masking tool with a mask selected, then run the check again.") }
             alert.informativeText = info
             alert.runModal()
         }
     }
 
-    func showToast(_ text: String) {
+    func showToast(_ message: String) {
+        let text = tr(message)
         log("→ \(text)")
         toastModel.text = text
         DispatchQueue.main.async { [self] in
@@ -665,7 +667,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    // MARK: Barre de menus
+    // MARK: Menu bar
 
     func refreshMenu() {
         guard let statusItem else { return }

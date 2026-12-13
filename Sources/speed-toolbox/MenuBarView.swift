@@ -61,11 +61,11 @@ struct MenuBarView: View {
             header
             if m.link == .active, let b = m.battery { batteryBar(b.level, charging: b.charging) }
             if m.link == .asleep {
-                Text("No app with a profile is open. The device is released and reconnects as soon as Lightroom or an app with a profile opens.")
+                Text(tr("No app with a profile is open. The device is released and reconnects as soon as Lightroom or an app with a profile opens."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if let l = m.lastBattery { Text("Last known battery: \(l) %").font(.system(size: 11)).foregroundStyle(.tertiary) }
+                if let l = m.lastBattery { Text(tr("Last known battery: \(l) %")).font(.system(size: 11)).foregroundStyle(.tertiary) }
             } else if m.link == .resolve {
-                Text("DaVinci Resolve is open: it has the device to itself. Speed Toolbox takes it back when Resolve closes.")
+                Text(tr("DaVinci Resolve is open: it has the device to itself. Speed Toolbox takes it back when Resolve closes."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 Divider()
@@ -80,20 +80,20 @@ struct MenuBarView: View {
                 button("Allow shortcuts (Accessibility)…", "access", system: "exclamationmark.triangle", warn: true)
             }
             if m.problems > 0 {
-                Text("Configuration: \(m.problems) problem(s)").font(.system(size: 11)).foregroundStyle(.orange)
+                Text(tr("Configuration: \(m.problems) problem(s)")).font(.system(size: 11)).foregroundStyle(.orange)
             }
             Divider()
             VStack(alignment: .leading, spacing: 1) {
                 if m.showLogin {
                     Button { m.run("login") } label: {
-                        HStack { Text("Launch at login"); Spacer(); if m.loginOn { Image(systemName: "checkmark").foregroundStyle(.tint) } }
+                        HStack { Text(tr("Launch at login")); Spacer(); if m.loginOn { Image(systemName: "checkmark").foregroundStyle(.tint) } }
                             .contentShape(Rectangle())
                     }.buttonStyle(RowStyle())
                 }
                 button("Settings…", "settings")
                 if m.link != .asleep && m.link != .resolve { button("Check Lightroom settings", "check") }
                 Button { withAnimation(.easeOut(duration: 0.15)) { more.toggle() } } label: {
-                    HStack { Text("More…").foregroundStyle(.secondary); Spacer()
+                    HStack { Text(tr("More…")).foregroundStyle(.secondary); Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 10)).rotationEffect(.degrees(more ? 90 : 0)).foregroundStyle(.secondary) }
                         .contentShape(Rectangle())
                 }.buttonStyle(RowStyle())
@@ -115,11 +115,11 @@ struct MenuBarView: View {
                 .frame(width: 40, height: 40)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tint.opacity(0.15)))
             VStack(alignment: .leading, spacing: 1) {
-                Text("Speed Editor").font(.system(size: 14, weight: .semibold))
-                Text(title).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(tr("Speed Editor")).font(.system(size: 14, weight: .semibold))
+                Text(tr(title)).font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer()
-            Text(badge).font(.system(size: 11))
+            Text(tr(badge)).font(.system(size: 11))
                 .padding(.horizontal, 8).padding(.vertical, 2)
                 .background(Capsule().fill(tint.opacity(0.15)))
                 .foregroundStyle(m.link == .active ? Color.green : .secondary)
@@ -129,7 +129,7 @@ struct MenuBarView: View {
     private func batteryBar(_ level: Int, charging: Bool) -> some View {
         VStack(spacing: 5) {
             HStack {
-                Text("Battery").foregroundStyle(.secondary)
+                Text(tr("Battery")).foregroundStyle(.secondary)
                 Spacer()
                 if charging { Image(systemName: "bolt.fill").font(.system(size: 10)).foregroundStyle(.green) }
                 Text("\(level) %").fontWeight(.medium)
@@ -146,9 +146,9 @@ struct MenuBarView: View {
 
     private func row(_ k: String, _ v: String, dim: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(k).foregroundStyle(.secondary)
+            Text(tr(k)).foregroundStyle(.secondary)
             Spacer(minLength: 12)
-            Text(v).foregroundStyle(dim ? Color.secondary : .primary).lineLimit(1).truncationMode(.tail)
+            Text(tr(v)).foregroundStyle(dim ? Color.secondary : .primary).lineLimit(1).truncationMode(.tail)
         }.font(.system(size: 13))
     }
 
@@ -156,7 +156,7 @@ struct MenuBarView: View {
         Button { m.run(key) } label: {
             HStack(spacing: 6) {
                 if let system { Image(systemName: system) }
-                Text(t); Spacer()
+                Text(tr(t)); Spacer()
             }
             .foregroundStyle(warn ? Color.orange : dim ? Color.secondary : Color.primary)
             .contentShape(Rectangle())

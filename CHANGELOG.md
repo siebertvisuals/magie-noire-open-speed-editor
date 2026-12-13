@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Language selection (English or French) in Settings › General. The choice applies immediately; a first run follows the Mac's language.
+- The Masking tool no longer pops the floating panel up by itself.
+
 ## 0.6.0-beta.1 (work in progress)
 
 First public beta. Expect rough edges; tested on one machine (macOS 26, Lightroom Classic 16.0, Speed Editor over USB).

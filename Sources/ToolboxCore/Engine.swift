@@ -238,6 +238,7 @@ public final class Engine {
 
     public func apply(_ newConfig: Config) {
         config = newConfig
+        Loc.language = Language(rawValue: newConfig.language) ?? .en
         panel.hslByColor = newConfig.hslLayout == "color"
         panel.setGroups(contextGroups())
         detector = PressDetector(doubleDelay: newConfig.doubleDelay, longDelay: newConfig.longDelay)

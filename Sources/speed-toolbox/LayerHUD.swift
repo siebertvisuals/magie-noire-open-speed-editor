@@ -28,10 +28,10 @@ struct LayerHUDView: View {
         let shift = engine.shiftKey
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(layerName).font(.system(size: 11, weight: .semibold))
+                Text(tr(layerName)).font(.system(size: 11, weight: .semibold))
                 Spacer(minLength: 12)
                 if let s = shift {
-                    Text("\(s.label) held").font(.system(size: 10, weight: .semibold)).foregroundStyle(hudYellow)
+                    Text(tr("\(s.label) held")).font(.system(size: 10, weight: .semibold)).foregroundStyle(hudYellow)
                 }
             }
             ForEach(Array(Self.rows.enumerated()), id: \.offset) { _, row in
@@ -52,7 +52,7 @@ struct LayerHUDView: View {
     private func cell(_ key: Key, wide: Bool = false) -> some View {
         let l = engine.hudLabel(key)
         let isShift = engine.shiftKey == key
-        return Text(l.text)
+        return Text(tr(l.text))
             .font(.system(size: 10))
             .lineLimit(2)
             .minimumScaleFactor(0.8)
@@ -89,8 +89,8 @@ struct ValueEntryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(entry.name).font(.system(size: 12, weight: .semibold))
-            TextField("Value", text: $text)
+            Text(tr(entry.name)).font(.system(size: 12, weight: .semibold))
+            TextField(tr("Value"), text: $text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 22, weight: .medium, design: .rounded).monospacedDigit())
                 .focused($focused)
@@ -99,7 +99,7 @@ struct ValueEntryView: View {
                 }
                 .onChange(of: text) { invalid = false }
                 .onExitCommand { engine.closeValueEntry() }
-            Text(invalid ? "Type a number" : "\(fmt(entry.min)) to \(fmt(entry.max)) · Return confirms, Esc cancels")
+            Text(tr(invalid ? "Type a number" : "\(fmt(entry.min)) to \(fmt(entry.max)) · Return confirms, Esc cancels"))
                 .font(.system(size: 10))
                 .foregroundStyle(invalid ? Color(red: 1, green: 0.4, blue: 0.4) : Color.white.opacity(0.55))
         }

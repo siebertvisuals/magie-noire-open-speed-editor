@@ -91,6 +91,8 @@ public struct Config: Codable, Equatable, Sendable {
     public var sleepWhenIdle: Bool
     /// Mini-HUD of the active layer: "auto" (on layer change and while the thumb is held), "always" or "off".
     public var hudMode: String
+    /// Interface language: "en" or "fr".
+    public var language: String = "en"
     /// Macros: name → steps ("key:⌘C", "wait:200", "text:…", "lr:…"…).
     public var macros: [String: [String]]
     public var profiles: [Profile]
@@ -108,7 +110,7 @@ public struct Config: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, presetPreview, favoritePresets, panelScale, panelPlacement, autoToolPanels, autoAdvance, hslLayout, sleepWhenIdle, hudMode, macros, profiles, panels
+        case doubleDelay, longDelay, hideDelay, pauseWhenResolveRuns, presetPreview, favoritePresets, panelScale, panelPlacement, autoToolPanels, autoAdvance, hslLayout, sleepWhenIdle, hudMode, language, macros, profiles, panels
     }
 
     /// Older configurations have no "macros": tolerated.
@@ -127,6 +129,7 @@ public struct Config: Codable, Equatable, Sendable {
         hslLayout = try c.decodeIfPresent(String.self, forKey: .hslLayout) ?? "kind"
         sleepWhenIdle = try c.decodeIfPresent(Bool.self, forKey: .sleepWhenIdle) ?? false
         hudMode = try c.decodeIfPresent(String.self, forKey: .hudMode) ?? "auto"
+        language = try c.decodeIfPresent(String.self, forKey: .language) ?? "en"
         macros = try c.decodeIfPresent([String: [String]].self, forKey: .macros) ?? [:]
         profiles = try c.decode([Profile].self, forKey: .profiles)
         panels = try c.decodeIfPresent([PanelDef].self, forKey: .panels)

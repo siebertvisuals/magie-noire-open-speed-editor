@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 
 NAME="SpeedToolbox"
 BUNDLE_ID="local.speedtoolbox"
-VERSION="$( (grep -m1 '^## ' CHANGELOG.md 2>/dev/null || true) | awk '{print $2}')"
+VERSION="$( (grep -m1 '^## [0-9]' CHANGELOG.md 2>/dev/null || true) | awk '{print $2}')"
 VERSION="${VERSION:-0.5.0}"
 
 swift build -c release --product speed-toolbox

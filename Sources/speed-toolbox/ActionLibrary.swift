@@ -69,7 +69,7 @@ struct ActionLibraryView: View {
                 .frame(width: 170)
                 Divider()
                 VStack(spacing: 8) {
-                    TextField("Search: exposure, red hue, copy…", text: $query).textFieldStyle(.roundedBorder)
+                    TextField(tr("Search: exposure, red hue, copy…"), text: $query).textFieldStyle(.roundedBorder)
                     if category == "Lightroom menus" || (category == "All" && src.menus.isEmpty) {
                         HStack {
                             Button(src.menus.isEmpty ? "Read Lightroom menus" : "Reread menus") { src.refreshMenus() }
@@ -80,7 +80,7 @@ struct ActionLibraryView: View {
                     if category == "Presets" || (category == "All" && src.presetNames.isEmpty) {
                         HStack {
                             Button(src.presetNames.isEmpty ? "Read presets" : "Reread presets") { src.fetchPresets() }
-                            Text("Lightroom open, plugin connected").font(.caption).foregroundStyle(.secondary)
+                            Text(tr("Lightroom open, plugin connected")).font(.caption).foregroundStyle(.secondary)
                             Spacer()
                         }
                     }
@@ -95,7 +95,7 @@ struct ActionLibraryView: View {
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { onPick(it.text); close() }
                     }
-                    if shown.count > 400 { Text("\(shown.count) results: narrow the search.").font(.caption).foregroundStyle(.secondary) }
+                    if shown.count > 400 { Text(tr("\(shown.count) results: narrow the search.")).font(.caption).foregroundStyle(.secondary) }
                 }
                 .padding(10)
                 Divider()
@@ -115,12 +115,12 @@ struct ActionLibraryView: View {
                     .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08)))
                 Text(explain(it)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button("Use this action") { onPick(it.text); close() }.buttonStyle(.borderedProminent)
+                Button(tr("Use this action")) { onPick(it.text); close() }.buttonStyle(.borderedProminent)
             } else {
-                Text("Choose an action").foregroundStyle(.secondary)
+                Text(tr("Choose an action")).foregroundStyle(.secondary)
                 Spacer()
             }
-            Button("Close") { close() }
+            Button(tr("Close")) { close() }
         }
     }
 
