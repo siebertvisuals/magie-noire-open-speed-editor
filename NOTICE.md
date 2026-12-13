@@ -1,20 +1,24 @@
-# Sources et attributions
+# Sources and attributions
 
-Tout le code de ce dépôt est écrit de zéro. Aucun fichier, fonction ou extrait n'est copié d'un autre projet.
+All code in this repository is written from scratch. No file, function or excerpt is copied from another project.
 
-## Protocole du Speed Editor
+## Speed Editor protocol
 
-Les faits d'interopérabilité suivants viennent de la description publiée par **Sylvain Munaut**, projet [smunaut/blackmagic-misc](https://github.com/smunaut/blackmagic-misc), fichier `bmd.py` (Copyright (C) 2021 Sylvain Munaut, Apache-2.0) :
+The following interoperability facts come from the description published by **Sylvain Munaut**, project [smunaut/blackmagic-misc](https://github.com/smunaut/blackmagic-misc), file `bmd.py` (Copyright (C) 2021 Sylvain Munaut, Apache-2.0):
 
-- identifiants USB, codes des touches, bits des LED, modes de la molette, format des rapports d'entrée et de sortie ;
-- les étapes de l'authentification et la fonction de réponse, avec ses deux tables de 8 constantes et son masque.
+- USB identifiers, key codes, LED bits, jog wheel modes, input and output report formats;
+- the authentication steps and the response function, with its two tables of 8 constants and its mask.
 
-Ils sont réimplémentés en Swift dans `Sources/SpeedEditorKit/Auth.swift` et `Protocol.swift`.
+They are reimplemented in Swift in `Sources/SpeedEditorKit/Auth.swift` and `Protocol.swift`.
 
-## Vecteurs de test de l'authentification
+## Authentication test vectors
 
-Les 8 paires défi → réponse de `Tests/SpeedEditorKitTests/AuthTests.swift` viennent du projet **FreeWheel** ([brinkercode/freewheel](https://github.com/brinkercode/freewheel), v1.1.4, `crates/freewheel-core/src/auth_vectors.txt`, licence MIT, Copyright (c) 2026 brinkercode). Ce sont des données de contrôle ; aucun code de FreeWheel n'est utilisé.
+The 8 challenge → response pairs in `Tests/SpeedEditorKitTests/AuthTests.swift` come from the **FreeWheel** project ([brinkercode/freewheel](https://github.com/brinkercode/freewheel), v1.1.4, `crates/freewheel-core/src/auth_vectors.txt`, MIT license, Copyright (c) 2026 brinkercode). They are reference data only; no FreeWheel code is used.
 
-## Comportements de type TourBox
+## TourBox-like behaviours
 
-Les comportements imités (menus, panneau flottant, carte des touches) sont décrits d'après la documentation publique de TourBox ; voir `TOURBOX-ANALYSE.md`. Aucun code, visuel ni nom de TourBox n'est repris.
+The behaviours we imitate (menus, floating panel, key map) are described from TourBox's public documentation; see `TOURBOX-ANALYSE.md`. No TourBox code, visuals or names are reused.
+
+## Trademarks
+
+DaVinci Resolve, DaVinci Speed Editor and Blackmagic Design are trademarks of Blackmagic Design Pty Ltd. TourBox is a trademark of its owner. Adobe Lightroom Classic is a trademark of Adobe. This project is independent and is not affiliated with, endorsed by or sponsored by any of them.

@@ -1,86 +1,80 @@
-# Speed Toolbox
+# Magie noire: open speed editor
 
-Faire du Speed Editor de Blackmagic un contrôleur façon TourBox pour Lightroom Classic, sur macOS. Voir [SPEC.md](SPEC.md) et [TOURBOX-ANALYSE.md](TOURBOX-ANALYSE.md).
+Turn a Blackmagic **DaVinci Speed Editor** into a TourBox-style controller for **Adobe Lightroom Classic** on macOS: a floating develop panel, per-key menus, a full key map, per-app profiles, and the jog wheel as a precise slider knob.
 
-## État : jalon M0
+Everything is written from scratch in Swift (no TourBox, FreeWheel or MIDI2LR code). It runs 100 % locally: no account, no telemetry, no network access beyond `127.0.0.1`. See [NOTICE.md](NOTICE.md) for attributions, [SPEC.md](SPEC.md) for the original spec and [TOURBOX-ANALYSE.md](TOURBOX-ANALYSE.md) for the behaviour analysis.
 
-- `SpeedEditorKit` : protocole HID, authentification, session (touches → appuis/relâchements, LED, mode molette), transport IOKit, faux appareil pour les tests.
-- `se-probe` : sonde en ligne de commande qui journalise touches, molette et batterie, et allume les LED des touches tenues.
+> The app's interface is currently in French.
 
-## Jalon M1 : Lightroom Classic
+## What it does
 
-- `lightroom/SpeedToolbox.lrplugin` : plugin Lua (SDK Adobe) qui écoute sur 127.0.0.1:58761 (commandes) et 58762 (événements) et agit sur les réglages du module Développement.
-- `LightroomKit` : protocole texte et connexion au plugin (reconnexion automatique).
-- `WheelStepper` (dans `SpeedEditorKit`) : molette → pas entiers, 64 par tour par défaut, avec hystérésis.
-- `se-lightroom` : démo. Molette = régler, ROLL tenu = précis, TRIM IN = réglage suivant, CUT = réinitialiser.
+- **Floating panel** over Lightroom (also in full screen): sliders grouped as Light, Color, Presence, Detail. Hold a group key and turn the wheel to pick a slider, release to select it; press the group key again to jump to the next slider (it loops). The wheel adjusts, ROLL held = fine steps, CUT = reset, ESC = back to the value before the edit.
+- **Full Develop panel** with an editable tone curve (RGB / Red / Green / Blue channels, click to add a point, drag, double-click to remove, wheel on a hovered point).
+- **Live preset preview**: scroll through presets and see each one applied temporarily (one undoable step at a time, nothing stacked), then validate with a key.
+- **Press types**: tap, double tap, long press, key combinations, key + wheel. The wheel has three roles: adjust (SHTL), navigate photos (JOG), scroll (SCRL).
+- **Quick menus** opened by a key; pressing the same key again goes to the next line, holding it validates.
+- **Key map** (hold FULL VIEW): a near full-screen picture of the device with the actions of the current profile.
+- **Per-app profiles** (Lightroom Classic, Global), shareable as files; the app steps back when DaVinci Resolve is open.
+- Special panels: composition/crop, color grading wheels, HSL by color.
 
-Installer le plugin : dans Lightroom Classic, **Fichier › Gestionnaire de modules externes › Ajouter**, puis choisir le dossier `lightroom/SpeedToolbox.lrplugin`. Trace du plugin : `~/Library/Logs/Adobe/Lightroom/LrClassicLogs/SpeedToolbox-trace.txt`. Le menu **Fichier › Modules externes supplémentaires › Speed Toolbox : état** affiche l'état du serveur.
+## Requirements
 
-```bash
-swift run se-lightroom
-```
+- macOS 14+, Swift 6 toolchain.
+- Lightroom Classic (developed against 16.0).
+- A DaVinci Speed Editor, over USB (USB wins over Bluetooth). Close DaVinci Resolve first: only one program can hold the device.
+- macOS permissions: **Accessibility** (shortcuts, scrolling) and **Input Monitoring** (HID).
 
-Vérifié le 2026-12-06 sur Lightroom Classic 16.0 : la molette règle l'exposition, aller-retour de 2 à 39 ms.
+## Install
 
-**Piège du SDK sur ce Lightroom :** `require` échoue pour tout module du plugin (« Could not load toolkit script », même pour une simple table). Le plugin n'en utilise donc aucun : tout le serveur est dans `Init.lua`, et l'état partagé avec `Status.lua` et `Shutdown.lua` passe par `LrPrefs`. `LrLogger` n'écrit rien non plus : la trace se fait avec `io.open`.
+1. Build and install the app:
 
-## Jalon M2 : Panneau flottant
+   ```bash
+   scripts/make-app.sh --install
+   ```
 
-- `ToolboxCore` : catalogue des groupes (Lumière, Couleur, Présence, Détail) et logique du panneau, testée sans matériel.
-- `speed-toolbox` : l'app. Icône dans la barre de menus (appareil, batterie, plugin, module) et panneau non activant au-dessus de Lightroom, même en plein écran.
-- Tenir TRIM IN / TRIM OUT / SLIP SRC / SLIP DEST = choisir un curseur à la molette, relâcher = valider ; appui court = dernier curseur du groupe. Molette = régler, ROLL tenu = précis, CUT = réinitialiser, ESC = valeur d'avant le réglage (ou annuler le choix). Masquage après 2 s.
-- Vérifié le 2026-12-06 dans Lightroom.
-- Reste : actions Bibliothèque (étoiles, drapeaux, couleurs), panneau limité à Lightroom au premier plan (M3, profils), pas de température pour les JPEG.
+   This builds `build/SpeedToolbox.app` (menu bar icon, no Dock icon) and copies it to `~/Applications`. The menu offers "launch at login".
 
-```bash
-swift run speed-toolbox
-```
+   Without a signing identity the build is signed ad hoc and macOS asks for the Accessibility permission again after every rebuild. To keep it, create a code-signing certificate named **Speed Toolbox Local** once (Keychain Access › Certificate Assistant › Create a Certificate, type "Code Signing"); the script uses it automatically.
 
-## Jalon M3 : types d'appui, profils, carte des touches, menus rapides
+2. Install the Lightroom plugin: in Lightroom Classic, **File › Plug-in Manager › Add**, then choose the folder `lightroom/SpeedToolbox.lrplugin`. After updating the app, reload the plugin from the same dialog.
+   - Plugin trace: `~/Library/Logs/Adobe/Lightroom/LrClassicLogs/SpeedToolbox-trace.txt`.
+   - **File › Plug-in Extras › Speed Toolbox: status** shows the server state.
 
-- `Engine` (dans `ToolboxCore`) : profil actif, appui simple / double / long, combinaisons (touche tenue + autre touche), touche tenue + molette, rôles de la molette (SHTL réglage, JOG navigation, SCRL défilement, LED assorties), Menu rapide, Carte des touches.
-- Profils par app : « Lightroom Classic » quand Lightroom est au premier plan, « Global » sinon ; TRANS DUR passe au profil suivant pour la même app ; notification au changement.
-- Configuration : `~/Library/Application Support/SpeedToolbox/config.json`, écrite au premier lancement, rechargée depuis le menu de l'icône. Actions en texte : `lr:rating 3`, `key:⇧⌘C | Copier les réglages`, `menu:lightroom`, `wheelhold:navigate`… (liste dans `Sources/ToolboxCore/Action.swift`).
-- Raccourcis clavier traduits dans la disposition active (AZERTY compris) ; raccourcis et défilement demandent l'autorisation « Accessibilité » de macOS.
-- Plugin : commande `do` (notes, marquage, libellés, photo suivante/précédente, module, réglages auto, outils, tout réinitialiser).
-- Quand DaVinci Resolve est ouvert, l'app lui laisse l'appareil.
-- Vérifié le 2026-12-06 dans Lightroom. Branché en USB, l'USB passe avant le Bluetooth.
+3. Configuration lives in `~/Library/Application Support/SpeedToolbox/config.json` (written on first launch, reloadable from the menu bar icon). Actions are plain text: `lr:rating 3`, `key:⇧⌘C | Copy settings`, `menu:lightroom`, `wheelhold:navigate`… (full list in `Sources/ToolboxCore/Action.swift`).
 
-## Commandes
+## Architecture
 
-```bash
-swift test
-```
+| Target | Role |
+|---|---|
+| `SpeedEditorKit` | HID protocol, authentication, session (keys → press/release, LEDs, wheel mode), IOKit transport, fake device for tests, wheel stepper |
+| `LightroomKit` | Text protocol and connection to the plugin (auto reconnect) |
+| `ToolboxCore` | Engine (profiles, press types, menus, panels, curve editor), slider catalog, config |
+| `speed-toolbox` | The menu bar app: overlays, panels, settings |
+| `se-probe` | Command-line probe: logs keys, wheel and battery, lights the LEDs of held keys |
+| `se-lightroom` | Command-line demo of the Lightroom link |
+| `lightroom/SpeedToolbox.lrplugin` | Lua plugin (Adobe SDK): listens on `127.0.0.1:58761` (commands) and `58762` (events) |
 
-```bash
-swift run se-probe
-```
+Run the tests with `swift test` (no hardware needed).
 
-`swift run se-probe --seconds 30` s'arrête seul. À la sortie (Ctrl-C), la sonde liste les touches jamais pressées et les codes inconnus : c'est la carte réelle des touches.
+### Lightroom SDK pitfalls found on the way
 
-DaVinci Resolve doit être fermé : un seul logiciel peut tenir l'appareil.
+- On the tested Lightroom, `require` fails for any plugin module ("Could not load toolkit script"). The plugin therefore uses none: the whole server is in `Init.lua`, and state shared with `Status.lua` and `Shutdown.lua` goes through `LrPrefs`.
+- `LrLogger` writes nothing; the trace is written with `io.open`.
 
-## Observations sur l'appareil
+## Device observations
 
-- 2026-12-06, USB : authentification acceptée, délai annoncé de 600 s.
-- Les 43 touches répondent avec les codes attendus, aucun code inconnu. Jusqu'à 6 touches tenues ensemble sont signalées (combinaisons possibles).
-- Batterie : un rapport spontané (7 %, en charge) arrive aussi en USB, sans qu'on le demande.
-- Molette en mode relatif : les valeurs vont par multiples de 360 au ralenti, un rapport toutes les ~20 ms, et jusqu'à ~170 000 par rapport quand on la lance ; la molette a de l'inertie et décroît seule. Il faudra une échelle et une zone morte.
-- Test guidé (`--wheel-test`) du 2026-12-06 :
-  - au repos 10 s : un seul pas de -360 ; en tapant sur les touches sans toucher la molette : aucun rapport. **Pas de dérive** : les -360 du premier test venaient de la main qui frôlait la molette ;
-  - un tour lent à droite : somme +1 474 806 en 315 rapports ; un tour à gauche : -1 466 547. **Un tour ≈ 1,47 million d'unités ≈ 4 096 pas de 360** ;
-  - en tournant lentement dans un sens, des pas isolés dans l'autre sens (-360 ×66 sur un tour à droite) : il faudra une hystérésis (ne changer de sens qu'après 2 pas ou plus) ;
-  - le lancer (inertie) n'a pas été refait : le premier test l'avait capté, la molette ralentit seule en ~0,8 s.
-- Juste après le passage en mode relatif, le premier rapport est une valeur résiduelle (26 646, puis -720) : à ignorer.
-- Appui sur la molette (2026-12-06, sonde en mode relatif puis absolu, 3 appuis chacun) : **aucun rapport de touche ni rapport inconnu**. Seuls de petits décalages de position (16 à 160 sur ~4096 par demi-tour) apparaissent en mode absolu, vraisemblablement l'appui qui fait bouger la molette. Le clic n'est donc pas exploitable ; les rôles « valider » et « réinitialiser » restent sur des touches. `se-probe --jog-mode 0|1|2|3` permet de refaire l'essai.
+- Authentication is accepted over USB; the announced timeout is 600 s and it is renewed automatically.
+- All 43 keys answer with the expected codes; up to 6 keys held together are reported (combinations work).
+- The battery report also arrives over USB without being asked.
+- The wheel in relative mode: one turn ≈ 1.47 million units ≈ 4,096 steps of 360. Slow rotation produces isolated steps in the opposite direction, so the stepper has hysteresis. Pressing the wheel sends nothing: "validate" and "reset" live on keys.
+- `se-probe` (`swift run se-probe`, `--seconds 30` to stop by itself, `--wheel-test`, `--jog-mode 0|1|2|3`) lists never-pressed keys and unknown codes on exit.
 
-## App installable
+## Status
 
-`scripts/make-app.sh` fabrique `build/SpeedToolbox.app` (icône dans la barre de menus, pas d'icône dans le Dock) ;
-`scripts/make-app.sh --install` la copie aussi dans `~/Applications`. Une fois lancée, le menu propose
-« Lancer à l'ouverture de session ».
+Personal project, in active development, tested on one machine (Lightroom Classic 16.0). Expect rough edges. Issues and pull requests are welcome.
 
-Signature : sans identité de signature, la signature est « ad hoc » et macOS redemande l'autorisation
-Accessibilité après chaque nouvelle compilation. Pour la garder, créer une fois un certificat de signature
-de code nommé « Speed Toolbox Local » (Trousseau d'accès › Assistant de certification › Créer un certificat,
-type « Signature de code ») : le script l'utilise automatiquement.
+## License
+
+[MIT](LICENSE) © siebertvisuals. Third-party attributions in [NOTICE.md](NOTICE.md).
+
+*DaVinci, Blackmagic Design, TourBox and Lightroom are trademarks of their respective owners; this project is independent and unaffiliated.*

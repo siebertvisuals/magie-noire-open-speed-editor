@@ -1,117 +1,117 @@
-# TourBox → Speed Editor : analyse du comportement et adaptation
+# TourBox → Speed Editor: behaviour analysis and adaptation
 
-Statut : 2026-12-06. Ce document **remplace les sections 5 et 6 de `SPEC.md`** (contrôle de Lightroom et modèle d'interaction) ; le reste de la spec tient.
+Status: 2026-12-06. This document **replaces sections 5 and 6 of `SPEC.md`** (Lightroom control and interaction model); the rest of the spec stands.
 
-## 0. Règle « salle blanche »
+## 0. "Clean room" rule
 
-On imite des **comportements**, jamais du code, des visuels ou des noms.
+We imitate **behaviours**, never code, visuals or names.
 
-- **Sources autorisées** : la documentation publique de TourBox (manuel, tutoriels, pages produit), des tests, des avis. Pas de décompilation de TourBox Console, pas de capture de son trafic, pas de reprise de ses icônes, gabarits, textes ou noms de fonctions (« TourMenu », « Dynamic Panel », « HoverAdjust » restent les leurs : on a nos propres noms ci-dessous).
-- **Pas de code tiers** non plus : ni FreeWheel (pourtant MIT), ni MIDI2LR (GPL), ni bmse-midi. On les a lus pour comprendre ; on réécrit tout.
-- **Protocole du Speed Editor** : l'algorithme d'authentification est une donnée d'interopérabilité ; on l'implémente nous-mêmes à partir de sa description, et on le valide contre des vecteurs de test que **nous** capturons sur l'appareil (ceux de FreeWheel peuvent servir de contrôle, avec mention de la source).
-- Je ne suis pas juriste : si l'app doit un jour être distribuée ou vendue, un avis rapide sur ce point vaut le coup.
+- **Allowed sources**: TourBox's public documentation (manual, tutorials, product pages), tests, reviews. No decompiling of TourBox Console, no capture of its traffic, no reuse of its icons, templates, texts or function names ("TourMenu", "Dynamic Panel", "HoverAdjust" remain theirs: we use our own names below).
+- **No third-party code** either: neither FreeWheel (MIT though), nor MIDI2LR (GPL), nor bmse-midi. They were read to understand; everything is rewritten.
+- **Speed Editor protocol**: the authentication algorithm is interoperability data; we implement it ourselves from its description and validate it against test vectors that **we** capture from the device (FreeWheel's can serve as a cross-check, with the source credited).
+- I am not a lawyer: if the app is ever distributed or sold, a quick legal opinion on this point is worth it.
 
-## 1. Ce que fait TourBox (d'après sa doc publique)
+## 1. What TourBox does (from its public documentation)
 
-| Fonction | Comportement observé | Source |
+| Feature | Observed behaviour | Source |
 |---|---|---|
-| **Menu contextuel par touche** | Chaque touche peut ouvrir son propre menu (raccourcis, fonctions intégrées, macros, séparateurs). La molette *scroll* parcourt les entrées, un clic sur le *knob* (ou la souris) exécute. Une autre touche ferme. Modèle, taille du texte et position d'apparition réglables. | [TourMenu](https://www.tourboxtech.com/manual/tourmenu), [tutoriel](https://www.tourboxtech.com/en/news/how-to-use-tourmenu-in-tourbox.html) |
-| **Réglage du curseur sélectionné** | Le *knob* modifie le curseur Lightroom actif ; un appui sur le *knob* le réinitialise. Avec le menu : touche → choisir un curseur à la molette → régler au knob → appui = valeur d'origine. | [4 astuces Lightroom](https://www.tourboxtech.com/en/news/how-to-use-tourbox-in-lightroom.html) |
-| **Réglage au survol** | Pointer un curseur avec la souris sans cliquer, puis tourner le knob. | idem |
-| **HUD** | Affichage permanent des commandes assignées (au moins au D-pad), couleur, taille, opacité réglables ; change avec le préréglage actif. Un « guide » montre la carte complète de l'appareil. | [HUD et guide](https://www.tourboxtech.com/manual/hud-guide-and-notice), [tutoriel HUD](https://www.tourboxtech.com/en/news/how-to-use-hud-in-tourbox.html) |
-| **Types d'action** | Raccourci, action souris, fonction intégrée (logiciel, système, console), macro (raccourcis, souris, délais, texte, ouvrir fichier/URL), menu. | [Personnaliser les touches](https://www.tourboxtech.com/manual/how-to-customize-buttons), [actions](https://www.tourboxtech.com/en/news/how-to-create-custom-actions.html) |
-| **Types d'appui** | Simple ; **double-clic** sur toute touche ; **combinaisons de deux touches** au plus ; mode « up » (la touche tenue devient un modificateur) ; mode « rep » (répétition tant que tenue). | idem, [raccourcis](https://www.tourboxtech.com/en/news/how-to-customize-shortcuts.html) |
-| **Rotatifs** | Trois (knob, scroll, dial) + molette ; trois vitesses (standard, lent 1, lent 2). | [Personnaliser les touches](https://www.tourboxtech.com/manual/how-to-customize-buttons) |
-| **Préréglages** | Bascule automatique selon l'app au premier plan, préréglage « Global » pour le reste, plusieurs préréglages par app cyclés par une touche, notification à l'écran au changement. | [Préréglages](https://www.tourboxtech.com/manual/how-to-switch-among-presets), [tutoriel](https://www.tourboxtech.com/en/news/how-to-switch-tourbox-presets.html) |
-| **Panneau flottant (Dynamic Panel)** | Panneau de curseurs **qui apparaît sous la souris** au-dessus de la photo, pour éditer en plein écran sans les panneaux Lightroom. Composé librement (ajouter, trier, grouper). **Change avec le module** : Bibliothèque → tri, Développement → réglages, Masques → panneau dédié. Valeurs identiques à Lightroom, saisie numérique. | [Lightroom Classic](https://tourboxtech.com/photo-editing/tourbox-for-lightroom-classic/), [V2](https://www.tourboxtech.com/en/news/tourbox-dynamic-panel-v2.html) |
-| **Panneaux spéciaux (V2)** | Courbe des tonalités (4 modes, ajout/déplacement de points au knob, réglage fin au dial) ; Recadrage (angle, format avec sous-menu, rotation, ratio, mode composition) ; Étalonnage (survol d'une roue, knob = teinte, scroll = saturation, appui = reset) ; Mélangeur couleur ; **Préréglages** avec aperçu en direct en les faisant défiler. | idem |
-| **« Swing »** | Aller-retour du knob autour d'une valeur pour le réglage fin. | [Lightroom Classic](https://tourboxtech.com/photo-editing/tourbox-for-lightroom-classic/) |
-| **Intégration Lightroom** | Exige Lightroom Classic 14.1+. En cas de souci, TourBox fait cocher « Enable external controllers » dans les préférences de Lightroom : leurs fonctions passent donc par l'interface officielle des contrôleurs externes (SDK Lightroom), pas par des raccourcis clavier. *Déduction, pas un fait documenté.* | [V2](https://www.tourboxtech.com/en/news/tourbox-dynamic-panel-v2.html), résultat de recherche TourBox |
+| **Per-key context menu** | Each key can open its own menu (shortcuts, built-in functions, macros, separators). The *scroll* wheel steps through entries, a click on the *knob* (or the mouse) runs one. Another key closes it. Template, text size and appearance position are adjustable. | [TourMenu](https://www.tourboxtech.com/manual/tourmenu), [tutorial](https://www.tourboxtech.com/en/news/how-to-use-tourmenu-in-tourbox.html) |
+| **Adjusting the selected slider** | The *knob* changes the active Lightroom slider; pressing the *knob* resets it. With the menu: key → pick a slider with the wheel → adjust with the knob → press = original value. | [4 Lightroom tips](https://www.tourboxtech.com/en/news/how-to-use-tourbox-in-lightroom.html) |
+| **Hover adjust** | Point at a slider with the mouse without clicking, then turn the knob. | same |
+| **HUD** | Permanent display of the assigned commands (at least for the D-pad), adjustable color, size and opacity; changes with the active preset. A "guide" shows the full map of the device. | [HUD and guide](https://www.tourboxtech.com/manual/hud-guide-and-notice), [HUD tutorial](https://www.tourboxtech.com/en/news/how-to-use-hud-in-tourbox.html) |
+| **Action types** | Shortcut, mouse action, built-in function (software, system, console), macro (shortcuts, mouse, delays, text, open file/URL), menu. | [Customize buttons](https://www.tourboxtech.com/manual/how-to-customize-buttons), [actions](https://www.tourboxtech.com/en/news/how-to-create-custom-actions.html) |
+| **Press types** | Single; **double click** on any key; **combinations of at most two keys**; "up" mode (the held key becomes a modifier); "rep" mode (repeat while held). | same, [shortcuts](https://www.tourboxtech.com/en/news/how-to-customize-shortcuts.html) |
+| **Rotaries** | Three (knob, scroll, dial) + wheel; three speeds (standard, slow 1, slow 2). | [Customize buttons](https://www.tourboxtech.com/manual/how-to-customize-buttons) |
+| **Presets** | Automatic switch by frontmost app, a "Global" preset for the rest, several presets per app cycled by a key, on-screen notification on change. | [Presets](https://www.tourboxtech.com/manual/how-to-switch-among-presets), [tutorial](https://www.tourboxtech.com/en/news/how-to-switch-tourbox-presets.html) |
+| **Floating panel (Dynamic Panel)** | A panel of sliders **that appears under the mouse** over the photo, to edit full screen without Lightroom's panels. Freely composed (add, sort, group). **Follows the module**: Library → culling, Develop → adjustments, Masks → dedicated panel. Values identical to Lightroom, numeric entry. | [Lightroom Classic](https://tourboxtech.com/photo-editing/tourbox-for-lightroom-classic/), [V2](https://www.tourboxtech.com/en/news/tourbox-dynamic-panel-v2.html) |
+| **Special panels (V2)** | Tone curve (4 modes, add/move points with the knob, fine adjustment with the dial); Crop (angle, aspect with submenu, rotation, ratio, composition mode); Grading (hover a wheel, knob = hue, scroll = saturation, press = reset); Color mixer; **Presets** with live preview while scrolling. | same |
+| **"Swing"** | Back-and-forth of the knob around a value for fine adjustment. | [Lightroom Classic](https://tourboxtech.com/photo-editing/tourbox-for-lightroom-classic/) |
+| **Lightroom integration** | Requires Lightroom Classic 14.1+. When something goes wrong, TourBox asks to tick "Enable external controllers" in Lightroom's preferences: its functions therefore go through the official external-controller interface (Lightroom SDK), not keyboard shortcuts. *Deduction, not a documented fact.* | [V2](https://www.tourboxtech.com/en/news/tourbox-dynamic-panel-v2.html), TourBox search result |
 
-Non trouvé dans la doc : l'appui long, le délai de masquage du HUD, la disposition exacte du menu (liste/roue), le nombre maximum d'entrées. On fixera nos propres valeurs.
+Not found in the documentation: long press, the HUD hide delay, the exact menu layout (list/wheel), the maximum number of entries. We set our own values.
 
-## 2. La différence matérielle qui change tout
+## 2. The hardware difference that changes everything
 
 | | TourBox Elite | Speed Editor |
 |---|---|---|
-| Rotatifs | 3 + molette, dont le knob **cliquable** | **1 seule molette**, non cliquable, 3 modes matériels |
-| Touches | ~11-14 | **~40**, plusieurs avec **LED** |
-| Combinaisons | 2 touches | l'appareil signale plusieurs touches enfoncées à la fois : combinaisons possibles |
-| Retour | haptique (modèles récents) | LED des touches et des modes molette |
+| Rotaries | 3 + wheel, including a **clickable** knob | **A single wheel**, not clickable, 3 hardware modes |
+| Keys | ~11-14 | **~40**, several with **LEDs** |
+| Combinations | 2 keys | the device reports several keys held at once: combinations possible |
+| Feedback | haptic (recent models) | LEDs on keys and wheel modes |
 
-Conséquences :
-1. On n'a pas de « choisir avec le scroll, régler avec le knob » en parallèle. Il faut un **mode** : soit la molette sélectionne (touche tenue), soit elle règle.
-2. On a **beaucoup plus de touches** : moins besoin de menus imbriqués. Des touches peuvent viser directement un curseur ou un groupe.
-3. Le « clic du knob » (reset, valider) doit devenir une **touche dédiée** ou un double-appui.
-4. Les **LED** sont un vrai plus : elles affichent l'état (groupe, mode, précis) sans regarder l'écran.
+Consequences:
+1. We cannot "pick with the scroll, adjust with the knob" in parallel. We need a **mode**: either the wheel selects (key held), or it adjusts.
+2. We have **many more keys**: less need for nested menus. Keys can target a slider or a group directly.
+3. The knob click (reset, validate) must become a **dedicated key** or a double press.
+4. **LEDs** are a real plus: they show state (group, mode, fine) without looking at the screen.
 
-## 3. Comportements adaptés au Speed Editor
+## 3. Behaviours adapted to the Speed Editor
 
-Noms à nous : **Menu rapide**, **Panneau flottant**, **Carte des touches**, **Profils**.
+Our own names: **Quick Menu**, **Floating Panel**, **Key Map**, **Profiles**.
 
-### 3.1 La molette : trois rôles, choisis par les touches SHTL / JOG / SCRL
-- **Réglage** (LED SHTL) : règle le curseur actif dans Lightroom. Accélération selon la vitesse de rotation (remplace les trois vitesses de TourBox par une courbe continue, plus naturelle sur une molette lourde).
-- **Navigation** (LED JOG) : photo précédente/suivante à chaque cran.
-- **Défilement** (LED SCRL) : molette de souris (défilement générique, hors Lightroom aussi).
+### 3.1 The wheel: three roles, chosen with the SHTL / JOG / SCRL keys
+- **Adjust** (SHTL LED): adjusts the active slider in Lightroom. Acceleration depends on rotation speed (replaces TourBox's three speeds with a continuous curve, more natural on a heavy wheel).
+- **Navigate** (JOG LED): previous/next photo at each notch.
+- **Scroll** (SCRL LED): mouse wheel (generic scrolling, also outside Lightroom).
 
-### 3.2 Choisir puis régler (équivalent menu + knob)
-- **Maintenir une touche de groupe** (ex. TRIM IN = Lumière) : le Panneau flottant s'ouvre sur ce groupe, la molette **parcourt** les curseurs, LED allumée.
-- **Relâcher** : le curseur en surbrillance devient actif, la molette repasse en réglage.
-- **Appui court** sur la même touche : rouvre le dernier curseur utilisé de ce groupe sans parcourir.
-- Variante sans tenir (comme le menu TourBox) : appui court = ouvre, molette = choisit, deuxième appui = valide, ESC = ferme. Réglable par touche.
+### 3.2 Pick, then adjust (equivalent of menu + knob)
+- **Hold a group key** (e.g. TRIM IN = Light): the Floating Panel opens on that group, the wheel **steps through** the sliders, LED on.
+- **Release**: the highlighted slider becomes active, the wheel goes back to adjusting.
+- **Short press** on the same key: reopens the last slider used in that group without stepping through.
+- Variant without holding (like the TourBox menu): short press = open, wheel = choose, second press = validate, ESC = close. Configurable per key.
 
-### 3.3 Les gestes du knob, sans knob
+### 3.3 The knob's gestures, without a knob
 | TourBox | Speed Editor |
 |---|---|
-| Appui knob = réinitialiser | touche **RESET** dédiée (ex. CUT) ; double-appui sur la touche de groupe = reset du curseur actif |
-| Dial = réglage fin | **ROLL tenu** = pas fin (÷4) ; ou molette tournée lentement (courbe d'accélération) |
-| Swing | naturel : la courbe d'accélération donne des pas minimaux à faible vitesse |
-| Valeur d'origine (« restaurer à l'ouverture du menu ») | **ESC** pendant le réglage = retour à la valeur d'avant la session de réglage |
+| Knob press = reset | dedicated **RESET** key (e.g. CUT); double press on the group key = reset the active slider |
+| Dial = fine adjustment | **ROLL held** = fine steps (÷4); or the wheel turned slowly (acceleration curve) |
+| Swing | natural: the acceleration curve gives minimal steps at low speed |
+| Original value ("restore when the menu opened") | **ESC** during adjustment = back to the value before the adjustment session |
 
-### 3.4 Types d'appui (repris de TourBox, étendus)
-Simple · double · **long** (> 400 ms, réglable) · **combinaison** (touche tenue + autre touche, deux au plus en v1) · **touche + molette** (une touche tenue change ce que fait la molette, par ex. CAM 1 tenue + molette = parcourir les préréglages) · **répétition** tant que tenue (navigation).
+### 3.4 Press types (taken from TourBox, extended)
+Single · double · **long** (> 400 ms, adjustable) · **combination** (held key + other key, at most two in v1) · **key + wheel** (a held key changes what the wheel does, e.g. CAM 1 held + wheel = step through presets) · **repeat** while held (navigation).
 
 ### 3.5 Actions
-Raccourci clavier · action Lightroom (via notre plugin, voir §4) · macro (suite de raccourcis, délais, texte) · ouvrir app/fichier/URL · menu rapide · changer de profil · action système (volume, luminosité).
+Keyboard shortcut · Lightroom action (through our plugin, see §4) · macro (shortcuts, delays, text) · open app/file/URL · quick menu · change profile · system action (volume, brightness).
 
-### 3.6 Panneau flottant (équivalent Dynamic Panel)
-- Apparaît **près de la souris** ou à une position fixe (réglage), ne prend pas le focus de Lightroom.
-- **Suit le module Lightroom** : Bibliothèque → tri (étoiles, drapeaux, couleurs) ; Développement → groupes de curseurs ; Masques → curseurs du masque. Le plugin dit à l'app quel module est actif.
-- Valeurs **lues dans Lightroom** (pas seulement nos estimations) : l'affichage reste juste quand on touche à la souris.
-- Composable : groupes et curseurs définis dans la config.
-- Masquage automatique après N secondes d'inactivité (défaut 2 s), réglable, ou épinglé.
+### 3.6 Floating Panel (equivalent of Dynamic Panel)
+- Appears **near the mouse** or at a fixed position (setting), does not take Lightroom's focus.
+- **Follows the Lightroom module**: Library → culling (stars, flags, colors); Develop → slider groups; Masks → mask sliders. The plugin tells the app which module is active.
+- Values **read from Lightroom** (not just our estimates): the display stays right when you touch the mouse.
+- Composable: groups and sliders defined in the config.
+- Auto-hides after N seconds of inactivity (default 2 s), adjustable, or pinned.
 
-### 3.7 Carte des touches (équivalent HUD + guide)
-- Touche dédiée (ex. FULL VIEW) : affiche un plan du Speed Editor avec les actions du profil courant, à l'écran le temps qu'elle est tenue.
-- Notification brève au changement de profil (désactivable).
+### 3.7 Key Map (equivalent of HUD + guide)
+- Dedicated key (e.g. FULL VIEW): shows a map of the Speed Editor with the current profile's actions, on screen while held.
+- Brief notification when the profile changes (can be disabled).
 
-### 3.8 Profils (équivalent préréglages)
-- Profil par app au premier plan, profil « Global » sinon.
-- Plusieurs profils par app, cyclés par une touche ; la LED SOURCE/TIMELINE ou une LED dédiée indique lequel.
-- Se met en retrait quand DaVinci Resolve est ouvert.
+### 3.8 Profiles (equivalent of presets)
+- One profile per frontmost app, a "Global" profile otherwise.
+- Several profiles per app, cycled by a key; the SOURCE/TIMELINE LED or a dedicated LED shows which.
+- Steps back when DaVinci Resolve is open.
 
-### 3.9 Plus tard (phase 2+)
-Préréglages Lightroom avec aperçu en direct · courbe des tonalités · recadrage · étalonnage · réglage au survol (difficile : Lightroom n'expose pas le curseur sous la souris ; à étudier).
+### 3.9 Later (phase 2+)
+Lightroom presets with live preview · tone curve · crop · grading · hover adjust (hard: Lightroom does not expose the slider under the mouse; to be studied).
 
-## 4. Piloter Lightroom : notre propre plugin (remplace MIDI2LR)
+## 4. Driving Lightroom: our own plugin (replaces MIDI2LR)
 
-Puisqu'on écrit tout nous-mêmes et que TourBox passe vraisemblablement par l'interface officielle :
+Since we write everything ourselves and TourBox most likely goes through the official interface:
 
-- **Un plugin Lua Lightroom Classic** (`SpeedToolbox.lrplugin`), écrit de zéro avec le SDK Adobe :
-  - `LrDevelopController` : lire/écrire/incrémenter un curseur, le réinitialiser, connaître sa plage, afficher un panneau, choisir un outil.
-  - `LrApplicationView` : savoir quel module est actif (pour le Panneau flottant).
-  - `LrSocket` : canal local vers l'app (127.0.0.1 uniquement).
-- **L'app Swift** parle au plugin par ce socket local : `nudge exposure +1`, `reset contrast`, `get exposure` ; le plugin renvoie valeurs et changements de module.
-- **Raccourcis clavier** restent pour ce que le SDK ne couvre pas.
-- Avantages : plus de MIDI virtuel, pas de dépendance GPL, valeurs réelles affichées dans l'overlay.
-- Risque : la latence du SDK Lightroom sur la molette. À mesurer dès le premier prototype ; si elle gêne, on regroupe les crans (envoyer « +3 » plutôt que trois « +1 »).
+- **A Lightroom Classic Lua plugin** (`SpeedToolbox.lrplugin`), written from scratch with the Adobe SDK:
+  - `LrDevelopController`: read/write/increment a slider, reset it, know its range, show a panel, pick a tool.
+  - `LrApplicationView`: know which module is active (for the Floating Panel).
+  - `LrSocket`: local channel to the app (127.0.0.1 only).
+- **The Swift app** talks to the plugin through this local socket: `nudge exposure +1`, `reset contrast`, `get exposure`; the plugin returns values and module changes.
+- **Keyboard shortcuts** remain for what the SDK does not cover.
+- Advantages: no virtual MIDI, no GPL dependency, real values shown in the overlay.
+- Risk: Lightroom SDK latency on the wheel. To be measured with the first prototype; if it gets in the way, we batch notches (send "+3" rather than three "+1").
 
-## 5. Ce que ça change dans les jalons
+## 5. What this changes in the milestones
 
-| # | Contenu |
+| # | Content |
 |---|---|
-| **M0** | HID + auth (écrits de zéro), carte réelle des touches, LED, molette, faux appareil pour les tests |
-| **M1** | Plugin Lua + socket local : la molette règle l'Exposition, valeur relue |
-| **M2** | Panneau flottant : groupes, choisir/régler, reset, précis, ESC = valeur d'origine, suivi du module |
-| **M3** | Types d'appui (double, long, combinaisons, touche + molette), profils par app, Carte des touches, menus rapides |
-| **M4** | Config visuelle, macros, préréglages avec aperçu, panneaux spéciaux |
+| **M0** | HID + auth (written from scratch), real key map, LEDs, wheel, fake device for tests |
+| **M1** | Lua plugin + local socket: the wheel adjusts Exposure, value read back |
+| **M2** | Floating Panel: groups, pick/adjust, reset, fine, ESC = original value, module tracking |
+| **M3** | Press types (double, long, combinations, key + wheel), per-app profiles, Key Map, quick menus |
+| **M4** | Visual config, macros, presets with preview, special panels |
